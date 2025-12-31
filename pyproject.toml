@@ -1,6 +1,6 @@
 [project]
 name = "mcp-serializer"
-version = "1.2.1"
+version = "1.2.2"
 description = "Register MCP features and serialize JSON-RPC requests into response data"
 authors = [
     {name = "Amir Ebrahim md.amire02@gmail.com"}
@@ -9,7 +9,6 @@ license = {text = "MIT"}
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
-    "ruff (>=0.13.2,<0.14.0)",
     "pydantic (>=2.11.10,<3.0.0)"
 ]
 
@@ -20,7 +19,8 @@ Changelog = "https://github.com/mdamire/mcp-serializer/blob/master/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
-    "pytest (>=8.4.2,<9.0.0)"
+    "pytest (>=8.4.2,<9.0.0)",
+    "ruff (>=0.14.10,<0.15.0)"
 ]
 
 

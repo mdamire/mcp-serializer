@@ -66,7 +66,37 @@ class TestToolsSchemaAssembler:
         metadata = FunctionParser(sample_func).function_metadata
         input_schema = self.assembler._create_input_schema(metadata)
 
-        assert input_schema is None
+        # MCP requires an inputSchema on every tool; with no arguments it
+        # must accept only an empty object.
+        assert input_schema is not None
+        assert input_schema.type == "object"
+        assert input_schema.additionalProperties is False
+        assert input_schema.properties == {}
+        assert input_schema.required == []
+
+    def test_no_argument_tool_definition_has_input_schema(self):
+        def sample_func():
+            return "test"
+
+        metadata = FunctionParser(sample_func).function_metadata
+        self.assembler.add_tool_registry(ToolRegistry(metadata))
+
+        tool = self.assembler.tools_list[0]
+        assert tool["inputSchema"] == {
+            "type": "object",
+            "additionalProperties": False,
+        }
+
+    def test_tool_with_arguments_has_no_additional_properties_key(self):
+        def sample_func(name: str):
+            return name
+
+        metadata = FunctionParser(sample_func).function_metadata
+        self.assembler.add_tool_registry(ToolRegistry(metadata))
+
+        input_schema = self.assembler.tools_list[0]["inputSchema"]
+        assert "additionalProperties" not in input_schema
+        assert input_schema["required"] == ["name"]
 
     def test_create_input_schema_with_arguments(self):
         def sample_func(name: str, age: int, active: bool = True):

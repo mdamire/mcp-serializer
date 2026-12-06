@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, model_serializer
 from typing import Optional, get_origin, get_args, Union, Any
 from enum import Enum
 from decimal import Decimal
@@ -249,6 +249,15 @@ class JsonSchema(BaseModel):
     type: str = "object"
     properties: dict = {}
     required: list[str] = []
+    additionalProperties: Optional[bool] = None
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_required(self, handler):
+        # An empty "required" list says nothing, so leave it out.
+        data = handler(self)
+        if not data.get("required"):
+            data.pop("required", None)
+        return data
 
     def add_property(
         self,

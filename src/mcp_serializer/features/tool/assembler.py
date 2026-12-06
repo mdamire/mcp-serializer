@@ -41,8 +41,9 @@ class ToolsSchemaAssembler(FeatureSchemaAssembler):
         return definition_schema
 
     def _create_input_schema(self, metadata):
+        # MCP requires an inputSchema on every tool.
         if not metadata.arguments:
-            return None
+            return JsonSchema(additionalProperties=False)
 
         input_schema = JsonSchema()
 

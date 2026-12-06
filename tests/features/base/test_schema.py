@@ -12,6 +12,34 @@ from mcp_serializer.features.base.schema import JsonSchema, cast_python_type
 class TestJsonSchema:
     """Tests for JsonSchema class."""
 
+    def test_dump_omits_empty_required(self):
+        """An empty required list is left out of the dumped schema."""
+        schema = JsonSchema()
+        schema.add_property(name="name", type_hint=str, required=False)
+
+        dumped = schema.model_dump()
+        assert "required" not in dumped
+        assert schema.required == []
+
+    def test_dump_keeps_non_empty_required(self):
+        """A non-empty required list is kept in the dumped schema."""
+        schema = JsonSchema()
+        schema.add_property(name="name", type_hint=str)
+
+        assert schema.model_dump()["required"] == ["name"]
+
+    def test_additional_properties_false(self):
+        """additionalProperties=False is kept in the dumped schema."""
+        dumped = JsonSchema(additionalProperties=False).model_dump()
+
+        assert dumped["type"] == "object"
+        assert dumped["additionalProperties"] is False
+        assert "required" not in dumped
+
+    def test_additional_properties_defaults_to_none(self):
+        """additionalProperties is unset unless given."""
+        assert JsonSchema().additionalProperties is None
+
     def test_add_property_basic(self):
         """Test adding a basic string property."""
         schema = JsonSchema()

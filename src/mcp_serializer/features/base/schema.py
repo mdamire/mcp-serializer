@@ -5,6 +5,7 @@ from decimal import Decimal
 from datetime import datetime, date, time, timedelta
 from uuid import UUID
 from pathlib import Path
+import types
 import typing
 import json
 
@@ -33,7 +34,7 @@ def cast_python_type(value, python_type):
     args = get_args(python_type)
 
     # Handle Union/Optional types
-    if origin is Union:
+    if origin in (Union, types.UnionType):
         non_none_args = [arg for arg in args if arg is not type(None)]
         if len(non_none_args) == 1:
             # Optional[X] - cast to X if not None
@@ -316,7 +317,7 @@ class JsonSchema(BaseModel):
         args = get_args(python_type)
 
         # Handle Optional[X] which is Union[X, None]
-        if origin is Union:
+        if origin in (Union, types.UnionType):
             non_none_args = [arg for arg in args if arg is not type(None)]
             if len(non_none_args) == 1:
                 # Optional[X] - return schema for X

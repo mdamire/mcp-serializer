@@ -92,6 +92,22 @@ class TestToolsContainer:
         assert "content" in result
         assert "Hello World! Hello World! " in str(result)
 
+    def test_pep604_optional_argument(self):
+        def count_func(limit: int | None = None) -> str:
+            """Count function"""
+            return f"limit={limit!r}"
+
+        self.container.register(count_func)
+
+        tool = self.container.schema_assembler.tools_list[0]
+        assert tool["inputSchema"]["properties"]["limit"]["type"] == "integer"
+
+        result = self.container.call("count_func", limit="7")
+        assert "limit=7" in str(result)
+
+        result = self.container.call("count_func")
+        assert "limit=None" in str(result)
+
     def test_call_function_not_found(self):
         with pytest.raises(FeatureContainer.RegistryNotFound):
             self.container.call("nonexistent_func")

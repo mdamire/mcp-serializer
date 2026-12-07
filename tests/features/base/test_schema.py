@@ -228,6 +228,27 @@ class TestJsonSchemaPythonTypeToJsonSchema:
         assert {"type": "string"} in result["anyOf"]
         assert {"type": "integer"} in result["anyOf"]
 
+    def test_pep604_optional_type(self):
+        """Test X | None is treated like Optional[X]."""
+        schema = JsonSchema()
+
+        assert schema._python_type_to_json_schema(str | None) == {"type": "string"}
+        assert schema._python_type_to_json_schema(int | None) == {"type": "integer"}
+
+    def test_pep604_union_type(self):
+        """Test X | Y uses anyOf, like Union[X, Y]."""
+        schema = JsonSchema()
+
+        result = schema._python_type_to_json_schema(str | int)
+        assert result == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+
+    def test_pep604_property_is_kept(self):
+        """Test a property typed X | None stays in the schema."""
+        schema = JsonSchema()
+        schema.add_property(name="count", type_hint=int | None, required=False)
+
+        assert schema.model_dump()["properties"] == {"count": {"type": "integer"}}
+
     def test_list_type(self):
         """Test List types."""
         schema = JsonSchema()
@@ -427,6 +448,18 @@ class TestCastPythonType:
         assert cast_python_type("42", Union[str, int]) == "42"  # str takes precedence?
         # Actually, since it tries str first and succeeds, it returns str
         assert cast_python_type(42, Union[str, int]) == 42
+
+    def test_pep604_optional_type(self):
+        """Test casting X | None types."""
+        assert cast_python_type("hello", str | None) == "hello"
+        assert cast_python_type(None, int | None) is None
+        assert cast_python_type(5, int | None) == 5
+        assert cast_python_type("42", int | None) == 42
+
+    def test_pep604_union_type(self):
+        """Test casting X | Y types matches the input type first."""
+        assert cast_python_type("hello", str | int) == "hello"
+        assert cast_python_type(42, str | int) == 42
 
     def test_list_type(self):
         """Test casting List types."""

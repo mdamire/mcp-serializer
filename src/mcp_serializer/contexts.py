@@ -32,7 +32,9 @@ class ResponseEntry:
 
 
 class ResponseContext:
-    def __init__(self):
+    def __init__(self, is_batch: bool = False):
+        # A batch is always answered with an array, even for one response.
+        self.is_batch = is_batch
         self.response_data = None
         self.history = []
 
@@ -45,7 +47,11 @@ class ResponseContext:
         self.history.append(item_context)
         data = item_context.data
         if data:
-            if isinstance(self.response_data, list):
+            if self.is_batch:
+                if self.response_data is None:
+                    self.response_data = []
+                self.response_data.append(data)
+            elif isinstance(self.response_data, list):
                 self.response_data.append(data)
             elif self.response_data is None:
                 self.response_data = data

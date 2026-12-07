@@ -58,18 +58,45 @@ class MCPSerializer:
         except ValidationError as e:
             raise ValueError(f"Invalid JSON-RPC 2.0 request: {e}")
 
+    def _placeholder_request(self, request_data) -> JsonRpcRequest:
+        """Stand-in request for history when the real one could not be read."""
+        # params must be a dict, whatever the client sent.
+        params = request_data if isinstance(request_data, dict) else {}
+        return JsonRpcRequest(jsonrpc="2.0", method="unknown", params=params)
+
     def _build_error_context(
         self, error: errors.RPCError, request_data
     ) -> ResponseContext:
         """Build a response context for a request that could not be read."""
-        # The request could not be read, so history gets a placeholder
-        # request. params must be a dict, whatever the client sent.
-        params = request_data if isinstance(request_data, dict) else {}
         response_context = ResponseContext()
         response_context.add_context(
-            error.get_response(None),
-            JsonRpcRequest(jsonrpc="2.0", method="unknown", params=params),
+            error.get_response(None), self._placeholder_request(request_data)
         )
+        return response_context
+
+    def _process_batch(self, request_data: list) -> ResponseContext:
+        """Process a batch, answering each member separately.
+
+        An invalid member gets its own Invalid Request error; the other
+        members are still processed.
+        """
+        if not request_data:
+            return self._build_error_context(
+                errors.InvalidRequest(ValueError("Batch must not be empty")),
+                request_data,
+            )
+
+        response_context = ResponseContext(is_batch=True)
+        for item in request_data:
+            try:
+                request = self._deserialize_request(self.validate(item))
+            except Exception as e:
+                response_context.add_context(
+                    errors.InvalidRequest(e).get_response(None),
+                    self._placeholder_request(item),
+                )
+                continue
+            self.request_manager.process_request(request, response_context)
         return response_context
 
     def process_request(self, request_data: Union[str, dict, list]) -> ResponseContext:
@@ -120,6 +147,9 @@ class MCPSerializer:
                 request_data = json.loads(request_data)
             except json.JSONDecodeError as e:
                 return self._build_error_context(errors.ParseError(e), request_data)
+
+        if isinstance(request_data, list):
+            return self._process_batch(request_data)
 
         # Valid JSON that is not a valid request object is an Invalid
         # Request (-32600).

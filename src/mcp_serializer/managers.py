@@ -1,4 +1,4 @@
-from typing import Union, List
+from typing import Union, List, Optional
 from copy import deepcopy
 
 from pydantic import BaseModel
@@ -253,9 +253,17 @@ class RPCRequestManager:
         return response
 
     def process_request(
-        self, rpc_request: Union[JsonRpcRequest, List[JsonRpcRequest]]
+        self,
+        rpc_request: Union[JsonRpcRequest, List[JsonRpcRequest]],
+        response_context: Optional[ResponseContext] = None,
     ) -> ResponseContext:
-        response_context = ResponseContext()
+        """Process one request or a batch.
+
+        Pass response_context to add the result to an existing context, such
+        as a batch that also holds errors for unreadable members.
+        """
+        if response_context is None:
+            response_context = ResponseContext(is_batch=isinstance(rpc_request, list))
 
         if isinstance(rpc_request, list):
             for request in rpc_request:

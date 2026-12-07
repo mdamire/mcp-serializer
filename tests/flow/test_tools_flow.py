@@ -284,8 +284,7 @@ def test_invalid_json_is_parse_error(request_str):
         {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": "x"},
         42,
         "42",  # valid JSON, but not an object
-        [1, 2],  # batch with non-object members
-        [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, {"foo": 1}],
+        [],  # empty batch
     ],
 )
 def test_invalid_request_is_invalid_request_error(request_data):
@@ -315,3 +314,75 @@ def test_batch_request():
     assert len(response_context.response_data) == 2
     assert len(response_context.history) == 2
     assert all("result" in resp for resp in response_context.response_data)
+
+
+LIST_REQUEST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+NOTIFICATION = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+
+
+def test_batch_of_one_returns_array():
+    """A batch is answered with an array even when it has one response."""
+    response = serializer.process_request([LIST_REQUEST])
+
+    assert isinstance(response.response_data, list)
+    assert len(response.response_data) == 1
+    assert response.response_data[0]["id"] == 1
+
+
+def test_batch_with_notifications_returns_array_of_responses():
+    """Notifications in a batch get no entry, but the result is still an array."""
+    batch = [NOTIFICATION, {**LIST_REQUEST, "id": "a"}, NOTIFICATION]
+
+    response = serializer.process_request(batch)
+
+    assert isinstance(response.response_data, list)
+    assert [item["id"] for item in response.response_data] == ["a"]
+    assert len(response.history) == 3
+
+
+def test_batch_of_only_notifications_returns_nothing():
+    """A batch of only notifications gets no response at all."""
+    response = serializer.process_request([NOTIFICATION, NOTIFICATION])
+
+    assert response.response_data is None
+    assert len(response.history) == 2
+
+
+def test_empty_batch_returns_single_error():
+    """An empty batch gets one Invalid Request error object, not an array."""
+    response = serializer.process_request([])
+
+    assert isinstance(response.response_data, dict)
+    assert response.response_data["error"]["code"] == -32600
+
+
+def test_batch_invalid_member_gets_own_error():
+    """An invalid member gets its own error; valid members still run."""
+    batch = [LIST_REQUEST, {"foo": 1}, {**LIST_REQUEST, "id": 2}]
+
+    response = serializer.process_request(batch)
+
+    data = response.response_data
+    assert isinstance(data, list)
+    assert len(data) == 3
+    assert data[0]["id"] == 1 and "result" in data[0]
+    assert data[1]["error"]["code"] == -32600
+    assert data[2]["id"] == 2 and "result" in data[2]
+    assert [entry.is_error for entry in response.history] == [False, True, False]
+
+
+def test_batch_of_non_objects_gets_error_per_member():
+    """Each non-object member gets its own Invalid Request error."""
+    response = serializer.process_request([1, 2, 3])
+
+    data = response.response_data
+    assert isinstance(data, list)
+    assert [item["error"]["code"] for item in data] == [-32600, -32600, -32600]
+
+
+def test_batch_as_json_string():
+    """A batch sent as a JSON string is handled the same way."""
+    response = serializer.process_request(json.dumps([LIST_REQUEST]))
+
+    assert isinstance(response.response_data, list)
+    assert response.response_data[0]["id"] == 1

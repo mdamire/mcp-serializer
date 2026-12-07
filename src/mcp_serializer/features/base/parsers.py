@@ -346,7 +346,6 @@ class FileParser:
         if mime_type:
             data = base64.b64encode(file_content).decode("utf-8")
             return FileMetadata(
-                file_name=file_name,
                 size=size,
                 name=file_name,
                 mime_type=mime_type,
@@ -376,7 +375,6 @@ class FileParser:
         if mime_type:
             data = base64.b64encode(file_content).decode("utf-8")
             return FileMetadata(
-                file_name=file_name,
                 size=size,
                 name=file_name,
                 mime_type=mime_type,

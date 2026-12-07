@@ -1,6 +1,10 @@
+import base64
 from typing import List, Optional
-from mcp_serializer.features.base.definitions import FunctionMetadata
-from mcp_serializer.features.base.parsers import FunctionParser
+
+import pytest
+
+from mcp_serializer.features.base.definitions import ContentTypes, FunctionMetadata
+from mcp_serializer.features.base.parsers import FileParser, FunctionParser
 
 
 class TestFunctionParser:
@@ -209,3 +213,44 @@ class TestFunctionParser:
         assert len(metadata_dict["arguments"]) == 2
         assert metadata_dict["arguments"][0]["required"] == True
         assert metadata_dict["arguments"][1]["required"] == False
+
+
+class TestFileParserBinaryFiles:
+    """Image and audio files are parsed into base64 FileMetadata."""
+
+    PNG_BYTES = b"\x89PNG\r\n\x1a\nfake-image-data"
+    MP3_BYTES = b"ID3fake-audio-data"
+
+    @pytest.mark.parametrize(
+        "file_name, data, content_type, mime_type",
+        [
+            ("picture.png", PNG_BYTES, ContentTypes.IMAGE, "image/png"),
+            ("song.mp3", MP3_BYTES, ContentTypes.AUDIO, "audio/mpeg"),
+        ],
+    )
+    def test_parse_binary_file_path(
+        self, tmp_path, file_name, data, content_type, mime_type
+    ):
+        path = tmp_path / file_name
+        path.write_bytes(data)
+
+        metadata = FileParser(str(path)).file_metadata
+
+        assert metadata.name == file_name
+        assert metadata.content_type == content_type
+        # mime_type is currently an enum member, not a str (fix list item 27).
+        assert getattr(metadata.mime_type, "value", metadata.mime_type) == mime_type
+        assert metadata.size == len(data)
+        assert base64.b64decode(metadata.data) == data
+        assert metadata.uri == f"file://{path}"
+
+    def test_parse_binary_file_object(self, tmp_path):
+        path = tmp_path / "picture.png"
+        path.write_bytes(self.PNG_BYTES)
+
+        with open(path, "rb") as file:
+            metadata = FileParser(file).file_metadata
+
+        assert metadata.name == "picture.png"
+        assert metadata.content_type == ContentTypes.IMAGE
+        assert base64.b64decode(metadata.data) == self.PNG_BYTES

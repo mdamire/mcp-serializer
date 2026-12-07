@@ -100,7 +100,10 @@ class TestToolsContainer:
         self.container.register(count_func)
 
         tool = self.container.schema_assembler.tools_list[0]
-        assert tool["inputSchema"]["properties"]["limit"]["type"] == "integer"
+        assert tool["inputSchema"]["properties"]["limit"]["anyOf"] == [
+            {"type": "integer"},
+            {"type": "null"},
+        ]
 
         result = self.container.call("count_func", limit="7")
         assert "limit=7" in str(result)

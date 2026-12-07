@@ -131,7 +131,10 @@ class TestJsonSchema:
             required=False,
         )
 
-        assert schema.properties["email"]["type"] == "string"
+        assert schema.properties["email"] == {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "description": "User email address",
+        }
         assert "email" not in schema.required
 
     def test_add_property_list_type(self):
@@ -207,33 +210,58 @@ class TestJsonSchemaPythonTypeToJsonSchema:
         assert schema._python_type_to_json_schema(Any) == {}
 
     def test_optional_type(self):
-        """Test Optional[X] returns schema for X."""
+        """Test Optional[X] is X or null."""
         schema = JsonSchema()
 
-        assert schema._python_type_to_json_schema(Optional[str]) == {"type": "string"}
-        assert schema._python_type_to_json_schema(Optional[int]) == {"type": "integer"}
+        assert schema._python_type_to_json_schema(Optional[str]) == {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        assert schema._python_type_to_json_schema(Optional[int]) == {"anyOf": [{"type": "integer"}, {"type": "null"}]}
 
     def test_union_type(self):
         """Test Union types."""
         schema = JsonSchema()
 
-        # Union with None (Optional-like)
-        assert schema._python_type_to_json_schema(Union[str, None]) == {
-            "type": "string"
-        }
+        # Union with None (Optional-like) is nullable
+        assert schema._python_type_to_json_schema(Union[str, None]) == {"anyOf": [{"type": "string"}, {"type": "null"}]}
 
         # Union of multiple types uses anyOf
         result = schema._python_type_to_json_schema(Union[str, int])
         assert "anyOf" in result
         assert {"type": "string"} in result["anyOf"]
         assert {"type": "integer"} in result["anyOf"]
+        assert {"type": "null"} not in result["anyOf"]
+
+    def test_union_with_none_is_nullable(self):
+        """Test Union[X, Y, None] adds a null option after the other types."""
+        schema = JsonSchema()
+
+        assert schema._python_type_to_json_schema(Union[int, str, None]) == {
+            "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}]
+        }
+        assert schema._python_type_to_json_schema(int | str | None) == {
+            "anyOf": [{"type": "integer"}, {"type": "string"}, {"type": "null"}]
+        }
+
+    def test_optional_nested_type(self):
+        """Test Optional of a generic type wraps the full schema."""
+        schema = JsonSchema()
+
+        assert schema._python_type_to_json_schema(Optional[List[str]]) == {
+            "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]
+        }
+
+    def test_none_type_only(self):
+        """Test a union of only None is the null type."""
+        schema = JsonSchema()
+
+        assert schema._python_type_to_json_schema(type(None)) == {"type": "null"}
+        assert schema._python_type_to_json_schema(Optional[None]) == {"type": "null"}
 
     def test_pep604_optional_type(self):
         """Test X | None is treated like Optional[X]."""
         schema = JsonSchema()
 
-        assert schema._python_type_to_json_schema(str | None) == {"type": "string"}
-        assert schema._python_type_to_json_schema(int | None) == {"type": "integer"}
+        assert schema._python_type_to_json_schema(str | None) == {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        assert schema._python_type_to_json_schema(int | None) == {"anyOf": [{"type": "integer"}, {"type": "null"}]}
 
     def test_pep604_union_type(self):
         """Test X | Y uses anyOf, like Union[X, Y]."""
@@ -247,7 +275,7 @@ class TestJsonSchemaPythonTypeToJsonSchema:
         schema = JsonSchema()
         schema.add_property(name="count", type_hint=int | None, required=False)
 
-        assert schema.model_dump()["properties"] == {"count": {"type": "integer"}}
+        assert schema.model_dump()["properties"] == {"count": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}
 
     def test_list_type(self):
         """Test List types."""

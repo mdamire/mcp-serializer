@@ -316,21 +316,19 @@ class JsonSchema(BaseModel):
         origin = get_origin(python_type)
         args = get_args(python_type)
 
-        # Handle Optional[X] which is Union[X, None]
+        # Handle Union[X, Y], Optional[X] (= Union[X, None]) and X | Y.
+        # A None member makes the value nullable, so it becomes a
+        # {"type": "null"} option; otherwise null values fail validation.
         if origin in (Union, types.UnionType):
             non_none_args = [arg for arg in args if arg is not type(None)]
-            if len(non_none_args) == 1:
-                # Optional[X] - return schema for X
-                return self._python_type_to_json_schema(non_none_args[0])
-            elif len(non_none_args) == 0:
+            if not non_none_args:
                 return {"type": "null"}
-            else:
-                # Union of multiple types - use anyOf
-                return {
-                    "anyOf": [
-                        self._python_type_to_json_schema(arg) for arg in non_none_args
-                    ]
-                }
+
+            schemas = [self._python_type_to_json_schema(arg) for arg in non_none_args]
+            if len(non_none_args) < len(args):
+                schemas.append({"type": "null"})
+
+            return schemas[0] if len(schemas) == 1 else {"anyOf": schemas}
 
         # Handle List[X], list[X]
         if origin in (list,) or (

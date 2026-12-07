@@ -1,10 +1,16 @@
 import pytest
+from typing import Optional
 from pydantic import BaseModel, Field
 from mcp_serializer.features.tool.assembler import ToolsSchemaAssembler
 from mcp_serializer.features.tool.container import ToolRegistry
 from mcp_serializer.features.tool.result import ToolsResult
 from mcp_serializer.features.base.parsers import FunctionParser
 from mcp_serializer.features.base.assembler import FeatureSchemaAssembler
+
+
+class NullableResponse(BaseModel):
+    value: Optional[int]
+    note: Optional[str] = None
 
 
 class SampleResponse(BaseModel):
@@ -131,6 +137,22 @@ class TestToolsSchemaAssembler:
         schema_dict = output_schema.model_dump()
         assert "message" in schema_dict["properties"]
         assert "status" in schema_dict["properties"]
+
+    def test_create_output_schema_optional_fields_are_nullable(self):
+        def sample_func() -> NullableResponse:
+            return NullableResponse(value=None)
+
+        metadata = FunctionParser(sample_func).function_metadata
+        schema_dict = self.assembler._create_output_schema(metadata).model_dump()
+
+        nullable_int = [{"type": "integer"}, {"type": "null"}]
+        assert schema_dict["properties"]["value"] == {"anyOf": nullable_int}
+        # Required but nullable: the field must be present, null allowed.
+        assert schema_dict["required"] == ["value"]
+        assert schema_dict["properties"]["note"]["anyOf"] == [
+            {"type": "string"},
+            {"type": "null"},
+        ]
 
     def test_build_list_result_schema(self):
         def sample_func():

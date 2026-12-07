@@ -58,6 +58,20 @@ class MCPSerializer:
         except ValidationError as e:
             raise ValueError(f"Invalid JSON-RPC 2.0 request: {e}")
 
+    def _build_error_context(
+        self, error: errors.RPCError, request_data
+    ) -> ResponseContext:
+        """Build a response context for a request that could not be read."""
+        # The request could not be read, so history gets a placeholder
+        # request. params must be a dict, whatever the client sent.
+        params = request_data if isinstance(request_data, dict) else {}
+        response_context = ResponseContext()
+        response_context.add_context(
+            error.get_response(None),
+            JsonRpcRequest(jsonrpc="2.0", method="unknown", params=params),
+        )
+        return response_context
+
     def process_request(self, request_data: Union[str, dict, list]) -> ResponseContext:
         """Process a JSON-RPC 2.0 request and return a ResponseContext.
 
@@ -100,27 +114,20 @@ class MCPSerializer:
             - Notifications (requests without id) will have response_data set to None
             - Batch requests return a ResponseContext with multiple entries in history
         """
+        # Invalid JSON text is a Parse error (-32700).
+        if isinstance(request_data, str):
+            try:
+                request_data = json.loads(request_data)
+            except json.JSONDecodeError as e:
+                return self._build_error_context(errors.ParseError(e), request_data)
+
+        # Valid JSON that is not a valid request object is an Invalid
+        # Request (-32600).
         try:
             request_data = self.validate(request_data)
-        except Exception as e:
-            error = errors.InvalidRequest(e)
-            response_context = ResponseContext()
-            response_context.add_context(
-                error.get_response(None),
-                JsonRpcRequest(jsonrpc="2.0", method="unknown", params=request_data),
-            )
-            return response_context
-
-        try:
             data = self._deserialize_request(request_data)
         except Exception as e:
-            error = errors.ParseError(e)
-            response_context = ResponseContext()
-            response_context.add_context(
-                error.get_response(None),
-                JsonRpcRequest(jsonrpc="2.0", method="unknown", params=request_data),
-            )
-            return response_context
+            return self._build_error_context(errors.InvalidRequest(e), request_data)
 
         response_context = self.request_manager.process_request(data)
         return response_context

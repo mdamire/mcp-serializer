@@ -266,6 +266,36 @@ def test_json_string_request():
     assert "result" in response.response_data
 
 
+@pytest.mark.parametrize("request_str", ["{bad", "", "[1, 2", "not json"])
+def test_invalid_json_is_parse_error(request_str):
+    """Invalid JSON text returns -32700 instead of raising."""
+    response = serializer.process_request(request_str)
+
+    assert response.response_data["error"]["code"] == -32700
+    assert response.history[0].is_error
+
+
+@pytest.mark.parametrize(
+    "request_data",
+    [
+        {"jsonrpc": "2.0", "id": 1},  # missing method
+        {"jsonrpc": "1.0", "id": 1, "method": "tools/list"},  # wrong version
+        {"id": 1, "method": "tools/list"},  # missing jsonrpc
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": "x"},
+        42,
+        "42",  # valid JSON, but not an object
+        [1, 2],  # batch with non-object members
+        [{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, {"foo": 1}],
+    ],
+)
+def test_invalid_request_is_invalid_request_error(request_data):
+    """Valid JSON that is not a valid request returns -32600 instead of raising."""
+    response = serializer.process_request(request_data)
+
+    assert response.response_data["error"]["code"] == -32600
+    assert response.history[0].is_error
+
+
 def test_batch_request():
     """Test batch request processing with tools."""
     batch_request = [

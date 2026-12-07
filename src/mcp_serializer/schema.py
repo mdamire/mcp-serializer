@@ -2,7 +2,7 @@
 JSON-RPC 2.0 Pydantic schemas for validation.
 """
 
-from typing import Any, Union, Optional
+from typing import Any, Literal, Union, Optional
 from pydantic import BaseModel, StrictInt, StrictStr
 
 # JSON-RPC ids are strings or numbers and must be echoed back unchanged.
@@ -13,7 +13,7 @@ RequestId = Union[StrictStr, StrictInt, None]
 class JsonRpcRequest(BaseModel):
     """JSON-RPC 2.0 request object schema."""
 
-    jsonrpc: str
+    jsonrpc: Literal["2.0"]
     method: str
     params: Optional[dict] = {}
     id: RequestId = None

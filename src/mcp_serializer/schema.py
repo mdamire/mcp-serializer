@@ -3,7 +3,11 @@ JSON-RPC 2.0 Pydantic schemas for validation.
 """
 
 from typing import Any, Union, Optional
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, StrictInt, StrictStr
+
+# JSON-RPC ids are strings or numbers and must be echoed back unchanged.
+# Strict types stop pydantic from turning "7" into 7 or true into 1.
+RequestId = Union[StrictStr, StrictInt, None]
 
 
 class JsonRpcRequest(BaseModel):
@@ -12,7 +16,7 @@ class JsonRpcRequest(BaseModel):
     jsonrpc: str
     method: str
     params: Optional[dict] = {}
-    id: Union[str, int, None] = None
+    id: RequestId = None
 
 
 class JsonRpcSuccessResponse(BaseModel):
@@ -20,15 +24,7 @@ class JsonRpcSuccessResponse(BaseModel):
 
     jsonrpc: str = "2.0"
     result: Any
-    id: Union[int, None]
-
-    @field_validator("id", mode="before")
-    @classmethod
-    def convert_id_to_int(cls, value):
-        """Convert id to int if it's not None."""
-        if value is not None:
-            return int(value)
-        return value
+    id: RequestId
 
 
 class JsonRpcError(BaseModel):
@@ -44,4 +40,4 @@ class JsonRpcErrorResponse(BaseModel):
 
     jsonrpc: str = "2.0"
     error: JsonRpcError
-    id: Union[str, int, None]
+    id: RequestId

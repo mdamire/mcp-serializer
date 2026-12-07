@@ -464,7 +464,7 @@ def test_tools_call():
 
     expected_response = {
         "jsonrpc": "2.0",
-        "id": 3,
+        "id": "3",
         "result": {
             "content": [],
             "structuredContent": {

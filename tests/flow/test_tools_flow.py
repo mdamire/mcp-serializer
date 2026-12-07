@@ -4,6 +4,7 @@ This test demonstrates the complete workflow for tool registration and execution
 """
 
 import json
+import pytest
 from pydantic import BaseModel
 from mcp_serializer.registry import MCPRegistry
 from mcp_serializer.initializer import MCPInitializer
@@ -211,6 +212,44 @@ def test_notification():
     assert len(response_context.history) == 1
     assert response_context.history[0].is_notification
     assert response_context.response_data is None
+
+
+@pytest.mark.parametrize("request_id", ["abc", "7", 7, 0])
+def test_request_id_is_echoed_unchanged(request_id):
+    """The response id must equal the request id, type included."""
+    request = {"jsonrpc": "2.0", "id": request_id, "method": "tools/list"}
+
+    response = serializer.process_request(request).response_data
+
+    assert "result" in response
+    assert response["id"] == request_id
+    assert type(response["id"]) is type(request_id)
+
+
+def test_request_id_echoed_on_error():
+    """Error responses also echo a string id unchanged."""
+    request = {
+        "jsonrpc": "2.0",
+        "id": "req-1",
+        "method": "tools/call",
+        "params": {"name": "does_not_exist"},
+    }
+
+    response = serializer.process_request(request).response_data
+
+    assert "error" in response
+    assert response["id"] == "req-1"
+
+
+@pytest.mark.parametrize("request_id", [True, 1.5, {"a": 1}, [1]])
+def test_invalid_request_id_is_rejected(request_id):
+    """Ids that are not a string, integer or null are rejected."""
+    request = {"jsonrpc": "2.0", "id": request_id, "method": "tools/list"}
+
+    response = serializer.process_request(request).response_data
+
+    assert "error" in response
+    assert "result" not in response
 
 
 def test_json_string_request():

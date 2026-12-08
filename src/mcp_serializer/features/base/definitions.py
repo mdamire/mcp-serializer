@@ -38,6 +38,8 @@ class ArgumentMetadata:
     description: Optional[str] = None
     required: bool = True
     default: Any = None
+    # def f(a, /): a must be passed by position, not by name
+    positional_only: bool = False
 
 
 @dataclass
@@ -56,6 +58,22 @@ class FunctionMetadata:
     def __post_init__(self):
         if self.arguments is None:
             self.arguments = []
+
+    def split_call_arguments(self, kwargs: dict):
+        """Split named arguments into (args, kwargs) for calling the function.
+
+        Positional-only parameters can't be passed by name, so they go in
+        args, in order. A skipped optional one before a given one is filled
+        with its default.
+        """
+        kwargs = dict(kwargs or {})
+        positional = [arg for arg in self.arguments if arg.positional_only]
+        given = [i for i, arg in enumerate(positional) if arg.name in kwargs]
+        args = []
+        if given:
+            for arg in positional[: given[-1] + 1]:
+                args.append(kwargs.pop(arg.name, arg.default))
+        return args, kwargs
 
     @property
     def has_arguments(self):

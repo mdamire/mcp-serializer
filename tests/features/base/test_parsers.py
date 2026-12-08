@@ -254,3 +254,59 @@ class TestFileParserBinaryFiles:
         assert metadata.name == "picture.png"
         assert metadata.content_type == ContentTypes.IMAGE
         assert base64.b64decode(metadata.data) == self.PNG_BYTES
+
+
+class TestFunctionParserParameterKinds:
+    def test_var_args_and_kwargs_are_not_arguments(self):
+        def func(a: int, *rest, b: int = 1, **opts):
+            return a
+
+        names = [arg.name for arg in FunctionParser(func).function_metadata.arguments]
+
+        assert names == ["a", "b"]
+
+    def test_positional_only_is_recorded(self):
+        def func(a: int, b: int = 2, /, c: int = 3):
+            return a
+
+        arguments = FunctionParser(func).function_metadata.arguments
+
+        assert [(arg.name, arg.positional_only) for arg in arguments] == [
+            ("a", True),
+            ("b", True),
+            ("c", False),
+        ]
+
+
+class TestSplitCallArguments:
+    def _metadata(self):
+        def func(a: int, b: int = 2, /, c: int = 3):
+            return a
+
+        return FunctionParser(func).function_metadata
+
+    @pytest.mark.parametrize(
+        "kwargs, expected",
+        [
+            ({"a": 1}, ([1], {})),
+            ({"a": 1, "b": 5, "c": 6}, ([1, 5], {"c": 6})),
+            ({"a": 1, "c": 6}, ([1], {"c": 6})),
+            ({"c": 6}, ([], {"c": 6})),
+            ({}, ([], {})),
+        ],
+    )
+    def test_split(self, kwargs, expected):
+        assert self._metadata().split_call_arguments(kwargs) == expected
+
+    def test_skipped_optional_before_given_one_uses_default(self):
+        def func(a: int = 1, b: int = 2, /):
+            return a
+
+        metadata = FunctionParser(func).function_metadata
+
+        assert metadata.split_call_arguments({"b": 9}) == ([1, 9], {})
+
+    def test_input_is_not_changed(self):
+        kwargs = {"a": 1, "c": 6}
+        self._metadata().split_call_arguments(kwargs)
+        assert kwargs == {"a": 1, "c": 6}

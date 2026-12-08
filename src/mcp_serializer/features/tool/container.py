@@ -26,5 +26,7 @@ class ToolsContainer(FeatureContainer):
     def call(self, func_name, **kwargs):
         registry = self._get_registry(self.registrations, func_name)
         validated_params = self._validate_parameters(registry.metadata, kwargs)
-        result = self._call_function(registry.metadata.function, validated_params)
+        result = self._call_function(
+            registry.metadata.function, validated_params, registry.metadata
+        )
         return self.schema_assembler.process_result(result)

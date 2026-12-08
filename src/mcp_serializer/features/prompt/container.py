@@ -72,7 +72,9 @@ class PromptsContainer(FeatureContainer):
         if isinstance(registry, PromptRegistry):
             func_metadata = registry.metadata
             validated_params = self._validate_parameters(func_metadata, kwargs)
-            result = self._call_function(func_metadata.function, validated_params)
+            result = self._call_function(
+                func_metadata.function, validated_params, func_metadata
+            )
         else:  # ResultRegistry
             result = registry.result
 

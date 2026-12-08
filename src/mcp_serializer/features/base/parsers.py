@@ -56,6 +56,10 @@ class FunctionParser:
         for param_name, param in self._signature.parameters.items():
             if param_name == "self":
                 continue
+            # *args and **kwargs can't be described as named arguments, so
+            # they are not offered to the client.
+            if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+                continue
 
             arg_metadata = ArgumentMetadata(
                 name=param_name,
@@ -65,6 +69,7 @@ class FunctionParser:
                 default=param.default
                 if param.default != inspect.Parameter.empty
                 else FunctionMetadata.empty,
+                positional_only=param.kind == param.POSITIONAL_ONLY,
             )
             self.function_metadata.arguments.append(arg_metadata)
 

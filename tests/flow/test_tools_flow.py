@@ -882,3 +882,93 @@ def test_resource_template_cast_error_is_invalid_params(uri):
     assert response["error"]["code"] == -32602
     assert data["invalid_parameter_name"] == "item_id"
     assert data["expected_parameter_type"] == {"type": "integer"}
+
+
+def _parameter_kinds_serializer():
+    from mcp_serializer.features.resource.result import ResourceResult
+
+    kinds_registry = MCPRegistry()
+
+    @kinds_registry.tool()
+    def with_kwargs(a: int, **opts):
+        return f"a={a} opts={opts}"
+
+    @kinds_registry.tool()
+    def with_varargs(a: int, *rest):
+        return f"a={a} rest={rest}"
+
+    @kinds_registry.tool()
+    def positional(a: int, b: int = 2, /, c: int = 3):
+        return f"a={a} b={b} c={c}"
+
+    @kinds_registry.prompt()
+    def prompt_kwargs(topic: str, **extra):
+        return f"about {topic}"
+
+    @kinds_registry.resource(uri="res://po")
+    def positional_resource(item_id: int, /):
+        result = ResourceResult()
+        result.add_text_content(f"item {item_id}", "text/plain")
+        return result
+
+    kinds_initializer = MCPInitializer().add_server_info("s", "1").add_tools()
+    kinds_initializer.add_prompt().add_resources()
+    return MCPSerializer(kinds_initializer, kinds_registry)
+
+
+def _rpc(rpc_serializer, method, params):
+    response = rpc_serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    ).response_data
+    return response.get("result", response.get("error"))
+
+
+def test_var_args_and_kwargs_not_in_schemas():
+    kinds = _parameter_kinds_serializer()
+
+    tools = {t["name"]: t for t in _rpc(kinds, "tools/list", {})["tools"]}
+    prompts = _rpc(kinds, "prompts/list", {})["prompts"]
+
+    assert tools["with_kwargs"]["inputSchema"]["required"] == ["a"]
+    assert list(tools["with_kwargs"]["inputSchema"]["properties"]) == ["a"]
+    assert list(tools["with_varargs"]["inputSchema"]["properties"]) == ["a"]
+    assert [arg["name"] for arg in prompts[0]["arguments"]] == ["topic"]
+
+
+@pytest.mark.parametrize(
+    "name, arguments, text",
+    [
+        ("with_kwargs", {"a": 1}, "a=1 opts={}"),
+        ("with_varargs", {"a": 1}, "a=1 rest=()"),
+        ("positional", {"a": 1}, "a=1 b=2 c=3"),
+        ("positional", {"a": 1, "b": 5, "c": 6}, "a=1 b=5 c=6"),
+        ("positional", {"a": 1, "c": 6}, "a=1 b=2 c=6"),
+    ],
+)
+def test_parameter_kinds_are_callable(name, arguments, text):
+    result = _rpc(
+        _parameter_kinds_serializer(),
+        "tools/call",
+        {"name": name, "arguments": arguments},
+    )
+
+    assert result == {"content": [{"type": "text", "text": text}]}
+
+
+def test_prompt_with_kwargs_is_callable():
+    result = _rpc(
+        _parameter_kinds_serializer(),
+        "prompts/get",
+        {"name": "prompt_kwargs", "arguments": {"topic": "x"}},
+    )
+
+    assert result["messages"][0]["content"]["text"] == "about x"
+
+
+def test_positional_only_resource_template_is_readable():
+    result = _rpc(
+        _parameter_kinds_serializer(), "resources/read", {"uri": "res://po/7"}
+    )
+
+    assert result["contents"][0]["text"] == "item 7"
+    assert result["contents"][0]["uri"] == "res://po/7"

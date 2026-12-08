@@ -65,9 +65,14 @@ class FeatureContainer:
             return registrations[key]
         raise self.RegistryNotFound(key)
 
-    def _call_function(self, func, kwargs: dict = None):
+    def _call_function(
+        self, func, kwargs: dict = None, func_metadata: FunctionMetadata = None
+    ):
+        args = []
+        if func_metadata is not None:
+            args, kwargs = func_metadata.split_call_arguments(kwargs)
         try:
-            return func(**kwargs) if kwargs else func()
+            return func(*args, **(kwargs or {}))
         except Exception as e:
             raise self.FunctionCallError(func.__name__, kwargs, e) from e
 

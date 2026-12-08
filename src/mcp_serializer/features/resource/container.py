@@ -149,7 +149,9 @@ class ResourceContainer(FeatureContainer):
             validated_params = self._validate_parameters(
                 registry.metadata, parsed_params
             )
-            result = self._call_function(registry.metadata.function, validated_params)
+            result = self._call_function(
+                registry.metadata.function, validated_params, registry.metadata
+            )
         else:
             result = registry.result
 

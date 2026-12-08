@@ -1,4 +1,5 @@
 from pydantic import BaseModel, model_serializer
+from pydantic_core import PydanticSerializationError, to_jsonable_python
 from typing import Optional, get_origin, get_args, Union, Any
 from enum import Enum
 from decimal import Decimal
@@ -8,6 +9,8 @@ from pathlib import Path
 import types
 import typing
 import json
+
+from ...logging import get_logger
 
 
 def cast_python_type(value, python_type):
@@ -307,7 +310,20 @@ class JsonSchema(BaseModel):
             property_def["description"] = description
 
         if has_default:
-            property_def["default"] = default
+            # Schemas are JSON: send the default's JSON form (Enum -> value,
+            # datetime -> ISO string, set/tuple -> list, ...). A default with
+            # no JSON form is left out; it is only a hint for the client.
+            if isinstance(default, Decimal):
+                # Decimal's schema type is "number"; pydantic would make it a
+                # string.
+                default = float(default)
+            try:
+                property_def["default"] = to_jsonable_python(default)
+            except PydanticSerializationError:
+                get_logger().warning(
+                    f"Default for {name!r} ({default!r}) can't be sent as JSON; "
+                    "leaving it out of the schema."
+                )
 
         self.properties[name] = property_def
 

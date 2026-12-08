@@ -1,3 +1,4 @@
+import json
 import pytest
 from typing import List, Dict, Set, Tuple, Optional, Union, Any
 from decimal import Decimal
@@ -637,3 +638,63 @@ class TestCastPythonType:
         b64_str = base64.b64encode(b"hello").decode()
         result = cast_python_type(b64_str, bytes)
         assert result == b"hello"
+
+
+class _Level(Enum):
+    OFF = 0
+
+
+class _Color(Enum):
+    RED = "red"
+
+
+class _Opts(BaseModel):
+    x: int = 1
+
+
+class TestJsonSchemaDefaults:
+    """Defaults are sent in their JSON form, so schemas stay JSON."""
+
+    @pytest.mark.parametrize(
+        "type_hint, default, expected",
+        [
+            (_Level, _Level.OFF, 0),
+            (_Color, _Color.RED, "red"),
+            (datetime, datetime(2025, 1, 2, 3, 4), "2025-01-02T03:04:00"),
+            (date, date(2025, 1, 2), "2025-01-02"),
+            (Path, Path("/tmp/x"), "/tmp/x"),
+            (Set[str], frozenset({"a"}), ["a"]),
+            (Decimal, Decimal("1.50"), 1.5),
+            (Tuple[int, int], (1, 2), [1, 2]),
+            (UUID, UUID(int=1), "00000000-0000-0000-0000-000000000001"),
+            (_Opts, _Opts(), {"x": 1}),
+            (int, 3, 3),
+            (Optional[str], None, None),
+            (List[int], [], []),
+        ],
+    )
+    def test_default_is_json(self, type_hint, default, expected):
+        schema = JsonSchema().add_property(
+            "p", type_hint, required=False, default=default, has_default=True
+        )
+
+        assert schema.properties["p"]["default"] == expected
+        json.dumps(schema.model_dump(exclude_none=True))
+
+    def test_decimal_default_matches_number_type(self):
+        schema = JsonSchema().add_property(
+            "p", Decimal, default=Decimal("2.5"), has_default=True
+        )
+
+        assert schema.properties["p"] == {"type": "number", "default": 2.5}
+
+    def test_default_without_json_form_is_left_out(self, caplog):
+        class Thing:
+            pass
+
+        schema = JsonSchema().add_property(
+            "p", str, default=Thing(), has_default=True
+        )
+
+        assert "default" not in schema.properties["p"]
+        assert "can't be sent as JSON" in caplog.text

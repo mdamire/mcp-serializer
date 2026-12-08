@@ -992,3 +992,33 @@ def test_async_functions_rejected_at_registration(kind):
 
     with pytest.raises(FeatureContainer.AsyncFunctionNotSupported):
         decorators[kind]()(handler)
+
+
+def test_tools_list_with_non_json_defaults_is_json():
+    """A tool with Enum/datetime/... defaults must not break tools/list."""
+    from datetime import datetime
+    from enum import Enum
+
+    class Color(Enum):
+        RED = "red"
+
+    class Out(BaseModel):
+        when: datetime = datetime(2025, 1, 2)
+        color: Color = Color.RED
+
+    defaults_registry = MCPRegistry()
+
+    @defaults_registry.tool()
+    def paint(color: Color = Color.RED, when: datetime = datetime(2025, 1, 2)) -> Out:
+        return Out()
+
+    defaults_initializer = MCPInitializer().add_server_info("s", "1").add_tools()
+    response = MCPSerializer(defaults_initializer, defaults_registry).process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    ).response_data
+
+    json.dumps(response)
+    tool = response["result"]["tools"][0]
+    assert tool["inputSchema"]["properties"]["color"]["default"] == "red"
+    assert tool["inputSchema"]["properties"]["when"]["default"] == "2025-01-02T00:00:00"
+    assert tool["outputSchema"]["properties"]["color"]["default"] == "red"

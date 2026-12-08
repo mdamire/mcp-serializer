@@ -318,6 +318,23 @@ class TestJsonSchemaPythonTypeToJsonSchema:
         assert result["prefixItems"] == [{"type": "string"}, {"type": "integer"}]
         assert result["minItems"] == 2
         assert result["maxItems"] == 2
+        # 2020-12: per-position schemas are prefixItems, never an "items" list
+        assert "items" not in result
+
+    def test_builtin_fixed_tuple_type(self):
+        result = JsonSchema()._python_type_to_json_schema(tuple[float, float, float])
+
+        assert result == {
+            "type": "array",
+            "prefixItems": [{"type": "number"}] * 3,
+            "minItems": 3,
+            "maxItems": 3,
+        }
+
+    def test_variable_length_tuple_type(self):
+        result = JsonSchema()._python_type_to_json_schema(Tuple[int, ...])
+
+        assert result == {"type": "array", "items": {"type": "integer"}}
 
     def test_collection_types_without_params(self):
         """Test collection types without type parameters."""

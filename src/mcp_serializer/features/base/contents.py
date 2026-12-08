@@ -16,8 +16,10 @@ class MimeTypeMapper(Enum):
 
     @classmethod
     def from_file_name(cls, file_name: str) -> str:
+        """The mime type string for the file's extension, e.g. "image/png"."""
         ext = cls._get_file_name_extension(file_name)
-        return cls._get_file_extension_mapping().get(ext, None)
+        member = cls._get_file_extension_mapping().get(ext, None)
+        return member.value if member is not None else None
 
 
 class MimeTypes:

@@ -16,8 +16,9 @@ class TestMimeTypes:
 
         for filename, expected_mime in test_cases:
             result = MimeTypes.Image.from_file_name(filename)
-            assert result == expected_mime, f"Failed for {filename}"
-            assert result.value.startswith("image/")
+            assert result == expected_mime.value, f"Failed for {filename}"
+            assert type(result) is str
+            assert result.startswith("image/")
 
     def test_audio_mime_type_mapping(self):
         test_cases = [
@@ -32,8 +33,9 @@ class TestMimeTypes:
 
         for filename, expected_mime in test_cases:
             result = MimeTypes.Audio.from_file_name(filename)
-            assert result == expected_mime, f"Failed for {filename}"
-            assert result.value.startswith("audio/")
+            assert result == expected_mime.value, f"Failed for {filename}"
+            assert type(result) is str
+            assert result.startswith("audio/")
 
     def test_text_mime_type_mapping(self):
         test_cases = [
@@ -57,7 +59,8 @@ class TestMimeTypes:
 
         for filename, expected_mime in test_cases:
             result = MimeTypes.Text.from_file_name(filename)
-            assert result == expected_mime, f"Failed for {filename}"
+            assert result == expected_mime.value, f"Failed for {filename}"
+            assert type(result) is str
 
     def test_unknown_file_extension_returns_none(self):
         unknown_files = ["file.unknown", "test.xyz", "data.rare"]
@@ -68,6 +71,17 @@ class TestMimeTypes:
             assert MimeTypes.Text.from_file_name(filename) is None
 
     def test_case_insensitive_extension_mapping(self):
-        assert MimeTypes.Image.from_file_name("photo.PNG") == MimeTypes.Image.PNG
-        assert MimeTypes.Audio.from_file_name("song.MP3") == MimeTypes.Audio.MP3
-        assert MimeTypes.Text.from_file_name("script.PY") == MimeTypes.Text.PYTHON
+        assert MimeTypes.Image.from_file_name("photo.PNG") == "image/png"
+        assert MimeTypes.Audio.from_file_name("song.MP3") == MimeTypes.Audio.MP3.value
+        assert MimeTypes.Text.from_file_name("script.PY") == MimeTypes.Text.PYTHON.value
+
+    def test_get_mime_type_returns_str(self):
+        """Annotated -> str: a plain string, not an enum member."""
+        assert MimeTypes.get_mime_type("a.png") == "image/png"
+        assert MimeTypes.get_mime_type("b.mp3") == MimeTypes.Audio.MP3.value
+        assert MimeTypes.get_mime_type("c.txt") == "text/plain"
+        assert MimeTypes.get_mime_type("d.unknown") is None
+        assert all(
+            type(MimeTypes.get_mime_type(name)) is str
+            for name in ("a.png", "b.mp3", "c.txt")
+        )

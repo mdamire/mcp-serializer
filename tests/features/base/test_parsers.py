@@ -238,8 +238,8 @@ class TestFileParserBinaryFiles:
 
         assert metadata.name == file_name
         assert metadata.content_type == content_type
-        # mime_type is currently an enum member, not a str (fix list item 27).
-        assert getattr(metadata.mime_type, "value", metadata.mime_type) == mime_type
+        assert metadata.mime_type == mime_type
+        assert type(metadata.mime_type) is str
         assert metadata.size == len(data)
         assert base64.b64decode(metadata.data) == data
         assert metadata.uri == f"file://{path}"

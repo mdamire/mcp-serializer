@@ -1,4 +1,13 @@
+from copy import deepcopy
+
+
 class MCPInitializer:
+    class ServerInfoNotSet(Exception):
+        def __init__(self):
+            super().__init__(
+                "MCP requires serverInfo; call add_server_info(name, version)."
+            )
+
     protocol_default_version = "2024-11-05"
 
     def __init__(self, protocol_version=None, instructions=None):
@@ -30,10 +39,13 @@ class MCPInitializer:
         return self
 
     def build_result(self, client_params: dict):
+        if not self.server_info:
+            raise self.ServerInfoNotSet()
+        # Copies, so changes to the result never reach the initializer's own settings
         self.result = {
             "protocolVersion": self.protocol_version,
-            "capabilities": self.capabilities,
-            "serverInfo": self.server_info,
+            "capabilities": deepcopy(self.capabilities),
+            "serverInfo": deepcopy(self.server_info),
         }
         if self.instructions:
             self.result["instructions"] = self.instructions

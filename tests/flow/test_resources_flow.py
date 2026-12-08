@@ -6,6 +6,7 @@ This test demonstrates the complete workflow for resource registration and acces
 import json
 import tempfile
 import os
+import pytest
 from mcp_serializer.registry import MCPRegistry
 from mcp_serializer.initializer import MCPInitializer
 from mcp_serializer.serializers import MCPSerializer
@@ -294,3 +295,28 @@ def test_cleanup():
     # Clean up the temp file
     if os.path.exists(temp_file_path):
         os.unlink(temp_file_path)
+
+
+def test_unknown_resource_is_resource_not_found():
+    """MCP: a resource that is not found is -32002."""
+    response = serializer.process_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "resources/read",
+            "params": {"uri": "res://does/not/exist"},
+        }
+    ).response_data
+
+    assert response["error"]["code"] == -32002
+    assert response["error"]["message"] == "Resource not found"
+
+
+@pytest.mark.parametrize("params", [{}, {"uri": None}, {"uri": 5}])
+def test_resource_read_without_uri_is_invalid_params(params):
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": params}
+    ).response_data
+
+    assert response["error"]["code"] == -32602
+    assert response["error"]["data"]["parameter"] == "uri"

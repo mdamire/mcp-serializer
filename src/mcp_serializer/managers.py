@@ -14,6 +14,7 @@ from .initializer import MCPInitializer
 from . import errors
 from .features.base.container import FeatureContainer
 from .features.base.assembler import FeatureSchemaAssembler
+from .features.base.pagination import Pagination
 from .contexts import ResponseContext
 
 
@@ -27,6 +28,14 @@ class RPCRequestManager:
         def __init__(self, feature_name: str):
             self.feature_name = feature_name
             super().__init__(f"Feature {feature_name} is not initialized")
+
+    class InvalidParamsError(Exception):
+        """The request's params are missing a field or have the wrong type."""
+
+        def __init__(self, message: str, data: Optional[dict] = None):
+            self.message = message
+            self.data = data
+            super().__init__(message)
 
     class ProcessingError(Exception):
         def __init__(self, feature_name: str, rpc_error: errors.RPCError):
@@ -79,8 +88,8 @@ class RPCRequestManager:
                 )
             )
         elif method_type == "call":
-            name = rpc_params["name"]
-            kwargs = rpc_params.get("arguments", {})
+            name = self._require_string_param(rpc_params, "name")
+            kwargs = self._get_arguments_param(rpc_params)
             try:
                 return self.registry.tools_container.call(name, **kwargs)
             except Exception as e:
@@ -89,7 +98,8 @@ class RPCRequestManager:
                 if isinstance(e, FeatureContainer.FunctionCallError):
                     error = errors.RPCServerError(-32001, "Tools call error", data)
                 elif isinstance(e, FeatureContainer.RegistryNotFound):
-                    error = errors.RPCServerError(-32002, "Could not find tool", data)
+                    # MCP: an unknown tool is an Invalid params error.
+                    error = errors.InvalidParams(message="Unknown tool", data=data)
                 elif isinstance(e, FeatureContainer.ParameterTypeCastingError):
                     data["invalid_parameter_name"] = e.param_name
                     data["invalid_parameter_value"] = e.value
@@ -120,7 +130,7 @@ class RPCRequestManager:
                 page_size=self.page_size, cursor=cursor
             )
         elif method_type == "read":
-            uri = rpc_params["uri"]
+            uri = self._require_string_param(rpc_params, "uri")
             try:
                 return self.registry.resource_container.call(uri)
             except Exception as e:
@@ -128,9 +138,8 @@ class RPCRequestManager:
                 if isinstance(e, FeatureContainer.FunctionCallError):
                     error = errors.RPCServerError(-32003, "Resources fetch error", data)
                 elif isinstance(e, FeatureContainer.RegistryNotFound):
-                    error = errors.RPCServerError(
-                        -32004, "Could not find resource", data
-                    )
+                    # MCP: -32002 is the code for a resource that is not found.
+                    error = errors.RPCServerError(-32002, "Resource not found", data)
                 elif isinstance(e, FeatureContainer.RequiredParameterNotFound):
                     data["missing_parameter"] = e.param_name
                     error = errors.RPCServerError(
@@ -154,8 +163,8 @@ class RPCRequestManager:
                 page_size=self.page_size, cursor=cursor
             )
         elif method_type == "get":
-            name = rpc_params["name"]
-            kwargs = rpc_params.get("arguments", {})
+            name = self._require_string_param(rpc_params, "name")
+            kwargs = self._get_arguments_param(rpc_params)
             try:
                 return self.registry.prompt_container.call(name, **kwargs)
             except Exception as e:
@@ -163,7 +172,8 @@ class RPCRequestManager:
                 if isinstance(e, FeatureContainer.FunctionCallError):
                     error = errors.RPCServerError(-32006, "Prompts call error", data)
                 elif isinstance(e, FeatureContainer.RegistryNotFound):
-                    error = errors.RPCServerError(-32007, "Could not find prompt", data)
+                    # MCP: an unknown prompt is an Invalid params error.
+                    error = errors.InvalidParams(message="Unknown prompt", data=data)
                 elif isinstance(e, FeatureContainer.ParameterTypeCastingError):
                     data["invalid_parameter_name"] = e.param_name
                     data["invalid_parameter_value"] = e.value
@@ -191,11 +201,34 @@ class RPCRequestManager:
             self.MethodPrefix.prompts: self._process_prompts_request,
         }
 
+    def _require_string_param(self, rpc_params, name):
+        value = rpc_params.get(name)
+        if not isinstance(value, str):
+            raise self.InvalidParamsError(
+                f"'{name}' is required and must be a string",
+                {"parameter": name, "value": value},
+            )
+        return value
+
+    def _get_arguments_param(self, rpc_params):
+        # "arguments" is optional; null is treated the same as leaving it out.
+        arguments = rpc_params.get("arguments")
+        if arguments is None:
+            return {}
+        if not isinstance(arguments, dict):
+            raise self.InvalidParamsError(
+                "'arguments' must be an object",
+                {"parameter": "arguments", "value": arguments},
+            )
+        return arguments
+
     def _pop_cursor_param(self, rpc_params):
-        if "cursor" in rpc_params:
-            cursor = rpc_params.pop("cursor")
-            return cursor
-        return None
+        cursor = rpc_params.pop("cursor", None)
+        if cursor is not None and not isinstance(cursor, str):
+            raise self.InvalidParamsError(
+                "'cursor' must be a string", {"parameter": "cursor", "value": cursor}
+            )
+        return cursor
 
     def _process_result(self, result):
         if isinstance(result, BaseModel):
@@ -223,7 +256,8 @@ class RPCRequestManager:
             raise self.InvalidMethod(method_name)
 
         processor = processor_mapping[method_name]
-        params = deepcopy(rpc_request.params)
+        # "params" is optional; null is treated the same as leaving it out.
+        params = deepcopy(rpc_request.params) or {}
         cursor = self._pop_cursor_param(params)
 
         # process request
@@ -251,6 +285,12 @@ class RPCRequestManager:
             get_logger().exception(e)
             if isinstance(e, self.ProcessingError):
                 error = e.rpc_error
+            elif isinstance(e, self.InvalidParamsError):
+                error = errors.InvalidParams(message=e.message, data=e.data)
+            elif isinstance(e, Pagination.InvalidCursorError):
+                error = errors.InvalidParams(
+                    message="Invalid cursor", data={"error": str(e)}
+                )
             elif isinstance(e, self.InvalidMethod):
                 error = errors.MethodNotFound(rpc_request.method)
             elif isinstance(e, self.FeatureNotInitialized):

@@ -182,7 +182,8 @@ def test_error_handling():
 
     assert response is not None
     assert "error" in response.response_data
-    assert response.response_data["error"]["code"] == -32002  # Tools not found
+    assert response.response_data["error"]["code"] == -32602  # unknown tool (MCP)
+    assert response.response_data["error"]["message"] == "Unknown tool"
 
     # Test missing required parameter
     request = {
@@ -601,3 +602,57 @@ def test_tool_annotations_invalid_value_fails_at_registration():
         @tool_registry.tool(annotations={"readOnlyHint": "maybe"})
         def tool_b(a: int):
             return a
+
+
+@pytest.mark.parametrize(
+    "method, params, parameter",
+    [
+        ("tools/call", {}, "name"),
+        ("tools/call", {"name": None}, "name"),
+        ("tools/call", {"name": 5}, "name"),
+        ("tools/call", {"name": "add_numbers", "arguments": [1, 2]}, "arguments"),
+        ("tools/list", {"cursor": 5}, "cursor"),
+    ],
+)
+def test_malformed_params_are_invalid_params(method, params, parameter):
+    """Malformed params are -32602 Invalid params, not -32603 Internal error."""
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    ).response_data
+
+    assert response["error"]["code"] == -32602
+    assert response["error"]["data"]["parameter"] == parameter
+    assert "python_exception_traceback" not in response["error"]["data"]
+
+
+def test_invalid_cursor_is_invalid_params():
+    """MCP: an invalid cursor SHOULD be -32602."""
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"cursor": "zzz"}}
+    ).response_data
+
+    assert response["error"]["code"] == -32602
+    assert response["error"]["message"] == "Invalid cursor"
+
+
+def test_null_params_is_same_as_no_params():
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": None}
+    ).response_data
+
+    assert "tools" in response["result"]
+
+
+def test_null_arguments_is_same_as_no_arguments():
+    """arguments: null is treated as {}; a missing required argument is -32602."""
+    response = serializer.process_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "add_numbers", "arguments": None},
+        }
+    ).response_data
+
+    assert response["error"]["code"] == -32602
+    assert response["error"]["data"]["missing_parameter"] == "a"

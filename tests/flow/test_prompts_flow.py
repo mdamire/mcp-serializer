@@ -542,3 +542,27 @@ def test_cleanup():
         os.unlink(temp_md_file_path)
     if os.path.exists(temp_json_file_path):
         os.unlink(temp_json_file_path)
+
+
+def test_unknown_prompt_is_invalid_params():
+    """MCP: an unknown prompt name is -32602 Invalid params."""
+    response = serializer.process_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "prompts/get",
+            "params": {"name": "does_not_exist"},
+        }
+    ).response_data
+
+    assert response["error"]["code"] == -32602
+    assert response["error"]["message"] == "Unknown prompt"
+
+
+def test_prompt_without_name_is_invalid_params():
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "prompts/get", "params": {}}
+    ).response_data
+
+    assert response["error"]["code"] == -32602
+    assert response["error"]["data"]["parameter"] == "name"

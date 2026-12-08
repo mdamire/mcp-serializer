@@ -13,7 +13,7 @@ def _initialize(serializer):
     return serializer.process_request(dict(INITIALIZE)).response_data
 
 
-def test_initialize_without_server_info_is_an_error():
+def test_initialize_without_server_info_is_an_error(caplog):
     """serverInfo is required by MCP, so it is never sent empty."""
     serializer = MCPSerializer(MCPInitializer(), MCPRegistry())
 
@@ -21,7 +21,8 @@ def test_initialize_without_server_info_is_an_error():
 
     assert "result" not in response
     assert response["error"]["code"] == -32603
-    assert "add_server_info" in response["error"]["data"]["error"]
+    # the hint is for the server owner: it is logged, not sent to the client
+    assert "add_server_info" in caplog.text
 
 
 def test_build_result_without_server_info_raises():

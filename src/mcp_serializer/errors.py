@@ -1,5 +1,4 @@
 from typing import Optional, Any
-import traceback
 from .schema import JsonRpcError, JsonRpcErrorResponse, JsonRpcRequest
 
 
@@ -15,21 +14,12 @@ class RPCError:
         return JsonRpcErrorResponse(id=id, error=rpc_error)
 
     def _build_error_data(self, error: Exception) -> dict:
-        # Get full traceback including exception type and message
-        if error.__traceback__ is not None:
-            traceback_lines = traceback.format_exception(
-                type(error), error, error.__traceback__
-            )
-            traceback_str = "".join(traceback_lines)
-        else:
-            traceback_str = f"{type(error).__name__}: {str(error)}"
-
-        data = {
+        # No traceback: it is internal to the server (file paths, code) and is
+        # logged on the server instead.
+        return {
             "error": str(error),
             "error_type": type(error).__name__,
-            "python_exception_traceback": traceback_str,
         }
-        return data
 
 
 class MethodNotFound(RPCError):
@@ -48,8 +38,11 @@ class InvalidParams(RPCError):
 
 class InternalError(RPCError):
     def __init__(self, error: Exception, message: str = "Internal error"):
-        data = self._build_error_data(error)
-        super().__init__(-32603, message, data)
+        # A server-side failure: the client gets only the message. The
+        # exception's text and type can expose internals (paths, queries), so
+        # they stay on the server, where the error is logged.
+        self.error = error
+        super().__init__(-32603, message)
 
 
 class ParseError(RPCError):

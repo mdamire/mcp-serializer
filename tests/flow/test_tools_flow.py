@@ -744,3 +744,47 @@ def test_tool_argument_errors_stay_protocol_errors():
 
     assert missing["error"]["code"] == -32602
     assert wrong_type["error"]["code"] == -32602
+
+
+def _serializer_with_bad_resource():
+    resource_registry = MCPRegistry()
+
+    @resource_registry.resource(uri="res://bad")
+    def bad():
+        return 5  # not a ResourceResult
+
+    return MCPSerializer(MCPInitializer(), resource_registry)
+
+
+INTERNAL_ERROR_REQUESTS = [
+    # initialize without server info raises inside the server
+    {"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+    # a resource returning an unsupported type
+    {"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": "res://bad"}},
+]
+
+
+@pytest.mark.parametrize("request_data", INTERNAL_ERROR_REQUESTS)
+def test_internal_error_is_generic(request_data, caplog):
+    """Internal errors send no exception text, type or traceback to the client."""
+    response = _serializer_with_bad_resource().process_request(request_data)
+
+    error = response.response_data["error"]
+    assert error["code"] == -32603
+    assert "data" not in error
+    # the details are in the server log instead
+    assert "Traceback" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "request_data", ["{bad", {"jsonrpc": "2.0", "id": 1}, [], [1]]
+)
+def test_client_errors_have_no_traceback(request_data):
+    """Parse / Invalid Request errors explain the problem but carry no traceback."""
+    response = serializer.process_request(request_data).response_data
+    if isinstance(response, list):
+        response = response[0]
+
+    data = response["error"]["data"]
+    assert set(data) == {"error", "error_type"}
+    assert "Traceback" not in str(response)

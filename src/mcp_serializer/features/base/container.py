@@ -1,3 +1,5 @@
+import inspect
+
 from .parsers import FunctionParser
 from .definitions import FunctionMetadata
 from .schema import JsonSchema, cast_python_type
@@ -53,11 +55,25 @@ class FeatureContainer:
             self.key = key
             super().__init__(f"{kind.capitalize()} {key!r} is already registered")
 
+    class AsyncFunctionNotSupported(Exception):
+        def __init__(self, func_name: str):
+            self.func_name = func_name
+            super().__init__(
+                f"{func_name} is an async function; async functions are not "
+                "supported yet. Register a regular (def) function instead."
+            )
+
     def _check_not_registered(self, kind: str, key: str):
         if key in self.registrations:
             raise self.DuplicateRegistration(kind, key)
 
     def _get_function_metadata(self, func):
+        # Calls are synchronous: an async function would return a coroutine
+        # that is never awaited, so reject it when it is registered.
+        if inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func):
+            raise self.AsyncFunctionNotSupported(
+                getattr(func, "__name__", repr(func))
+            )
         return FunctionParser(func).function_metadata
 
     def _get_registry(self, registrations, key):

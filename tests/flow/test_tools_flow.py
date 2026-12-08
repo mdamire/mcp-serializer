@@ -972,3 +972,23 @@ def test_positional_only_resource_template_is_readable():
 
     assert result["contents"][0]["text"] == "item 7"
     assert result["contents"][0]["uri"] == "res://po/7"
+
+
+@pytest.mark.parametrize("kind", ["tool", "prompt", "resource"])
+def test_async_functions_rejected_at_registration(kind):
+    """An async function would return a coroutine that is never awaited."""
+    from mcp_serializer.features.base.container import FeatureContainer
+
+    async_registry = MCPRegistry()
+
+    async def handler():
+        return "never awaited"
+
+    decorators = {
+        "tool": async_registry.tool,
+        "prompt": async_registry.prompt,
+        "resource": lambda: async_registry.resource(uri="res://async"),
+    }
+
+    with pytest.raises(FeatureContainer.AsyncFunctionNotSupported):
+        decorators[kind]()(handler)

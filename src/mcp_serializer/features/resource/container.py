@@ -1,7 +1,6 @@
 from .assembler import ResourceSchemaAssembler
 from .result import ResourceResult
 from ..base.container import FeatureContainer
-from ..base.parsers import FunctionParser
 from ..base.definitions import FunctionMetadata
 from ..base.contents import MimeTypes
 from urllib.parse import urlparse
@@ -70,7 +69,7 @@ class ResourceContainer(FeatureContainer):
         return registry
 
     def register(self, func, uri: str, **extra):
-        function_metadata = FunctionParser(func).function_metadata
+        function_metadata = self._get_function_metadata(func)
 
         # strip trailing slash for resource templates
         if function_metadata.has_arguments:

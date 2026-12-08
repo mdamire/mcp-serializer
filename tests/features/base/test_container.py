@@ -99,3 +99,37 @@ class TestFeatureContainer:
 
         assert exc_info.value.param_name == "x"
         assert exc_info.value.value == "invalid"
+
+
+class TestAsyncFunctionsRejected:
+    """Calls are synchronous, so async functions are rejected at registration."""
+
+    async def _async_tool(a: int):
+        return a
+
+    async def _async_gen():
+        yield 1
+
+    @pytest.mark.parametrize("func", [_async_tool, _async_gen])
+    def test_get_function_metadata_rejects_async(self, func):
+        with pytest.raises(FeatureContainer.AsyncFunctionNotSupported) as exc_info:
+            FeatureContainer()._get_function_metadata(func)
+
+        assert func.__name__ in str(exc_info.value)
+
+    def test_partial_of_async_is_rejected(self):
+        from functools import partial
+
+        async def add(a: int, b: int):
+            return a + b
+
+        with pytest.raises(FeatureContainer.AsyncFunctionNotSupported):
+            FeatureContainer()._get_function_metadata(partial(add, 1))
+
+    def test_sync_function_is_accepted(self):
+        def add(a: int):
+            return a
+
+        metadata = FeatureContainer()._get_function_metadata(add)
+
+        assert metadata.name == "add"

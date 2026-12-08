@@ -13,21 +13,33 @@ class AnnotationSchema(BaseModel):
         USER = "user"
         ASSISTANT = "assistant"
 
-    audience: Optional[str] = None
+    # MCP: audience is a list of roles, e.g. ["user", "assistant"]
+    audience: Optional[List[str]] = None
     priority: Optional[float] = None
     lastModified: Optional[str] = None
 
-    @field_validator("audience")
+    @field_validator("audience", mode="before")
     @classmethod
     def validate_audience(cls, v):
-        if v is not None:
-            valid_values = [e.value for e in cls.AudienceType]
-            if v not in valid_values:
+        if v is None:
+            return None
+        # A single role is accepted and sent as a one-item list.
+        if isinstance(v, (str, cls.AudienceType)):
+            v = [v]
+        if not isinstance(v, (list, tuple)):
+            logger.error(f"Invalid audience value {v!r}. Must be a role or a list")
+            return None
+        valid_values = [e.value for e in cls.AudienceType]
+        audience = []
+        for role in v:
+            role = role.value if isinstance(role, cls.AudienceType) else role
+            if role in valid_values:
+                audience.append(role)
+            else:
                 logger.error(
-                    f"Invalid audience value '{v}'. Must be one of: {valid_values}"
+                    f"Invalid audience value '{role}'. Must be one of: {valid_values}"
                 )
-                return None
-        return v
+        return audience or None
 
     @field_validator("priority")
     @classmethod

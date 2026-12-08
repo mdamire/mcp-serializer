@@ -459,6 +459,53 @@ class TestCastPythonType:
         assert cast_python_type(1, bool) == True
         assert cast_python_type(0, bool) == False
 
+    @pytest.mark.parametrize(
+        "value, python_type, expected",
+        [
+            (2.0, int, 2),
+            (" 7 ", int, 7),
+            (3, float, 3.0),
+            ("2.5", float, 2.5),
+            (5, str, "5"),
+            (1.5, str, "1.5"),
+            ("TRUE", bool, True),
+            (" no ", bool, False),
+            (["1", "2"], List[int], [1, 2]),
+        ],
+    )
+    def test_lossless_conversions_are_kept(self, value, python_type, expected):
+        result = cast_python_type(value, python_type)
+        assert result == expected
+        assert type(result) is type(expected)
+
+    @pytest.mark.parametrize(
+        "value, python_type",
+        [
+            (1.9, int),
+            ("1.5", int),
+            (True, int),
+            ([1], int),
+            (None, int),
+            (True, float),
+            (None, float),
+            ({"k": 1}, float),
+            ("maybe", bool),
+            (2, bool),
+            ([], bool),
+            (None, bool),
+            ({"k": 1}, str),
+            ([1], str),
+            (None, str),
+            (True, str),
+            (1.9, Optional[int]),
+            ([1.5], List[int]),
+        ],
+    )
+    def test_lossy_conversions_are_rejected(self, value, python_type):
+        """No silent changes: 1.9 -> 1, "maybe" -> True, {"k": 1} -> "{'k': 1}"."""
+        with pytest.raises(ValueError):
+            cast_python_type(value, python_type)
+
     def test_none_type(self):
         """Test casting to None type."""
         assert cast_python_type(None, type(None)) is None

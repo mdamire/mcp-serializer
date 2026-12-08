@@ -107,7 +107,7 @@ class RPCRequestManager:
                 elif isinstance(e, FeatureContainer.ParameterTypeCastingError):
                     data["invalid_parameter_name"] = e.param_name
                     data["invalid_parameter_value"] = e.value
-                    data["expected_parameter_type"] = e.param_type
+                    data["expected_parameter_type"] = e.param_type_schema
                     error = errors.InvalidParams(
                         message="Invalid parameters for tools", data=data
                     )
@@ -154,6 +154,13 @@ class RPCRequestManager:
                     error = errors.RPCServerError(
                         -32005, "Parameter is required in resource template", data
                     )
+                elif isinstance(e, FeatureContainer.ParameterTypeCastingError):
+                    data["invalid_parameter_name"] = e.param_name
+                    data["invalid_parameter_value"] = e.value
+                    data["expected_parameter_type"] = e.param_type_schema
+                    error = errors.InvalidParams(
+                        message="Invalid parameters for resource template", data=data
+                    )
                 elif isinstance(e, FeatureSchemaAssembler.UnsupportedResultTypeError):
                     error = errors.InternalError(
                         e, "Feature returned unsupported type. Check return values."
@@ -186,7 +193,7 @@ class RPCRequestManager:
                 elif isinstance(e, FeatureContainer.ParameterTypeCastingError):
                     data["invalid_parameter_name"] = e.param_name
                     data["invalid_parameter_value"] = e.value
-                    data["expected_parameter_type"] = e.param_type
+                    data["expected_parameter_type"] = e.param_type_schema
                     error = errors.InvalidParams(
                         message="Invalid parameters for prompts", data=data
                     )

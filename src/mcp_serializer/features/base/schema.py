@@ -148,20 +148,38 @@ def cast_python_type(value, python_type):
         else:
             raise ValueError(f"Cannot cast {value} to tuple")
 
-    # Handle basic Python types
+    # Handle basic Python types. Only lossless conversions are done; anything
+    # else is rejected so the client gets Invalid params instead of a silently
+    # changed value (1.9 -> 1, "maybe" -> True, {"k": 1} -> "{'k': 1}").
     if python_type is str:
-        return str(value)
+        # Numbers are accepted as their text; bool, None, objects and arrays
+        # are not strings.
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return str(value)
+        raise ValueError(f"Cannot cast {value!r} to str")
     if python_type is int:
-        return int(value)
+        if isinstance(value, bool):
+            raise ValueError(f"Cannot cast {value!r} to int")
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, str):
+            return int(value.strip())
+        raise ValueError(f"Cannot cast {value!r} to int")
     if python_type is float:
-        return float(value)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return float(value)
+        if isinstance(value, str):
+            return float(value.strip())
+        raise ValueError(f"Cannot cast {value!r} to float")
     if python_type is bool:
         if isinstance(value, str):
-            if value.lower() in ("true", "1", "yes", "on"):
+            if value.strip().lower() in ("true", "1", "yes", "on"):
                 return True
-            elif value.lower() in ("false", "0", "no", "off"):
+            if value.strip().lower() in ("false", "0", "no", "off"):
                 return False
-        return bool(value)
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
+        raise ValueError(f"Cannot cast {value!r} to bool")
 
     # Handle tuple, set, frozenset without type params
     if python_type in (tuple, set, frozenset):

@@ -1,6 +1,6 @@
 from .parsers import FunctionParser
 from .definitions import FunctionMetadata
-from .schema import cast_python_type
+from .schema import JsonSchema, cast_python_type
 
 
 class FeatureContainer:
@@ -28,10 +28,15 @@ class FeatureContainer:
             self.func_name = func_name
             self.param_name = param_name
             self.param_type = param_type
+            # The expected type as JSON Schema, the same fragment the client
+            # sees for this parameter in the definition (e.g. inputSchema).
+            self.param_type_schema = JsonSchema()._python_type_to_json_schema(
+                param_type
+            )
             self.value = value
             self.error = error
             super().__init__(
-                f"Failed to cast parameter {param_name} to {param_type} for function {func_name}. Error: {error}"
+                f"Failed to cast parameter {param_name} to {self.param_type_schema} for function {func_name}. Error: {error}"
             )
 
     class RequiredParameterNotFound(Exception):

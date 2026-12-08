@@ -788,3 +788,97 @@ def test_client_errors_have_no_traceback(request_data):
     data = response["error"]["data"]
     assert set(data) == {"error", "error_type"}
     assert "Traceback" not in str(response)
+
+
+def _cast_error_serializer():
+    from enum import Enum
+    from typing import List, Optional
+
+    class Color(Enum):
+        RED = "red"
+
+    cast_registry = MCPRegistry()
+
+    @cast_registry.tool()
+    def typed(
+        a: int, b: Optional[int] = None, c: List[int] = None, d: Color = None
+    ):
+        return "ok"
+
+    @cast_registry.prompt()
+    def typed_prompt(n: int):
+        return "ok"
+
+    @cast_registry.resource(uri="res://item")
+    def item(item_id: int):
+        return None
+
+    cast_initializer = (
+        MCPInitializer().add_server_info("s", "1").add_tools().add_prompt()
+    )
+    cast_initializer.add_resources()
+    return MCPSerializer(cast_initializer, cast_registry)
+
+
+@pytest.mark.parametrize(
+    "arguments, name",
+    [
+        ({"a": 1.9}, "a"),
+        ({"a": 1, "b": "x"}, "b"),
+        ({"a": 1, "c": [1.5]}, "c"),
+        ({"a": 1, "d": "blue"}, "d"),
+    ],
+)
+def test_cast_error_expected_type_matches_input_schema(arguments, name):
+    """expected_parameter_type is the parameter's inputSchema fragment, as JSON."""
+    cast_serializer = _cast_error_serializer()
+    tools = cast_serializer.process_request(
+        {"jsonrpc": "2.0", "id": 0, "method": "tools/list"}
+    ).response_data["result"]["tools"]
+    listed = tools[0]["inputSchema"]["properties"][name]
+    listed = {k: v for k, v in listed.items() if k not in ("default", "description")}
+
+    response = cast_serializer.process_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "typed", "arguments": arguments},
+        }
+    ).response_data
+
+    json.dumps(response)  # must be sendable
+    data = response["error"]["data"]
+    assert response["error"]["code"] == -32602
+    assert data["invalid_parameter_name"] == name
+    assert data["invalid_parameter_value"] == arguments[name]
+    assert data["expected_parameter_type"] == listed
+
+
+def test_prompt_cast_error_is_json_invalid_params():
+    response = _cast_error_serializer().process_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "prompts/get",
+            "params": {"name": "typed_prompt", "arguments": {"n": "x"}},
+        }
+    ).response_data
+
+    json.dumps(response)
+    assert response["error"]["code"] == -32602
+    assert response["error"]["data"]["expected_parameter_type"] == {"type": "integer"}
+
+
+@pytest.mark.parametrize("uri", ["res://item/abc", "res://item/1.5"])
+def test_resource_template_cast_error_is_invalid_params(uri):
+    """A bad template segment is -32602, not -32603 Internal error."""
+    response = _cast_error_serializer().process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": uri}}
+    ).response_data
+
+    json.dumps(response)
+    data = response["error"]["data"]
+    assert response["error"]["code"] == -32602
+    assert data["invalid_parameter_name"] == "item_id"
+    assert data["expected_parameter_type"] == {"type": "integer"}

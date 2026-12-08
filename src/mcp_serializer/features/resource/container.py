@@ -26,6 +26,15 @@ class ResourceContainer(FeatureContainer):
         self.schema_assembler = ResourceSchemaAssembler()
         self.registrations = {}
 
+    def _check_not_registered(self, kind: str, key: str):
+        # Uris are compared without a trailing slash, as when they are read.
+        # HTTP resources are only listed, so they are not in registrations.
+        listed = self.schema_assembler.resource_list
+        existing = {saved_uri.rstrip("/") for saved_uri in self.registrations}
+        existing.update(registry.uri.rstrip("/") for registry in listed)
+        if key.rstrip("/") in existing:
+            raise self.DuplicateRegistration(kind, key)
+
     def _add_http_resource(self, uri: str, extra: dict):
         """Determine mime type from URL file extension and add to extra."""
         if not extra.get("mime_type"):
@@ -45,6 +54,8 @@ class ResourceContainer(FeatureContainer):
         result: ResourceResult = None,
         **extra,
     ):
+        self._check_not_registered("resource", uri)
+
         # For HTTP URIs, content is optional - they appear in list but not callable
         if uri.startswith(("http://", "https://")) and result is None:
             return self._add_http_resource(uri, extra)
@@ -71,6 +82,7 @@ class ResourceContainer(FeatureContainer):
                 "Optional arguments are not supported for resource registration with function."
             )
 
+        self._check_not_registered("resource", uri)
         registry = FunctionRegistry(function_metadata, uri, extra)
         self.schema_assembler.add_resource_registry(registry)
         self.registrations[uri] = registry

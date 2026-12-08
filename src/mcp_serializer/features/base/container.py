@@ -42,6 +42,16 @@ class FeatureContainer:
                 f"Required parameter {param_name} not found for function {func_name}"
             )
 
+    class DuplicateRegistration(Exception):
+        def __init__(self, kind: str, key: str):
+            self.kind = kind
+            self.key = key
+            super().__init__(f"{kind.capitalize()} {key!r} is already registered")
+
+    def _check_not_registered(self, kind: str, key: str):
+        if key in self.registrations:
+            raise self.DuplicateRegistration(kind, key)
+
     def _get_function_metadata(self, func):
         return FunctionParser(func).function_metadata
 

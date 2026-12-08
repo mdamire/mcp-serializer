@@ -16,9 +16,10 @@ class ToolsContainer(FeatureContainer):
 
     def register(self, func, **extra):
         function_metadata = self._get_function_metadata(func)
+        name = extra.get("name") or function_metadata.name
+        self._check_not_registered("tool", name)
         registry = ToolRegistry(function_metadata, extra)
         self.schema_assembler.add_tool_registry(registry)
-        name = extra.get("name") or function_metadata.name
         self.registrations[name] = registry
         return function_metadata
 

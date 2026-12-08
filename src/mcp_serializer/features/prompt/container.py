@@ -24,9 +24,10 @@ class PromptsContainer(FeatureContainer):
 
     def register(self, func, **extra):
         function_metadata = self._get_function_metadata(func)
+        name = extra.get("name") or function_metadata.name
+        self._check_not_registered("prompt", name)
         registry = PromptRegistry(function_metadata, extra)
         self.schema_assembler.add_registry(registry)
-        name = extra.get("name") or function_metadata.name
         self.registrations[name] = registry
         return function_metadata
 
@@ -39,6 +40,7 @@ class PromptsContainer(FeatureContainer):
         **extra,
     ):
         """Add a text prompt with static content."""
+        self._check_not_registered("prompt", name)
         result = PromptsResult(role=role)
         result.add_text(text=text, mime_type=mime_type)
 
@@ -55,6 +57,7 @@ class PromptsContainer(FeatureContainer):
         **extra,
     ):
         """Add a file-based prompt by automatically determining its type."""
+        self._check_not_registered("prompt", name)
         result = PromptsResult(role=role)
         result.add_file_message(file=file)
 

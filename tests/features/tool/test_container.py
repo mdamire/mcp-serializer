@@ -185,3 +185,32 @@ class TestToolsContainer:
 
         with pytest.raises(FeatureContainer.FunctionCallError):
             self.container.call("error_func")
+
+
+class TestToolsContainerDuplicates:
+    def test_duplicate_tool_name_raises(self):
+        container = ToolsContainer()
+
+        def first():
+            return "first"
+
+        def second():
+            return "second"
+
+        container.register(first, name="same")
+        with pytest.raises(FeatureContainer.DuplicateRegistration, match="same"):
+            container.register(second, name="same")
+
+        # the rejected tool is not listed and the first one still runs
+        assert [t["name"] for t in container.schema_assembler.tools_list] == ["same"]
+        assert "first" in str(container.call("same"))
+
+    def test_duplicate_function_name_raises(self):
+        container = ToolsContainer()
+
+        def tool():
+            return 1
+
+        container.register(tool)
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            container.register(tool)

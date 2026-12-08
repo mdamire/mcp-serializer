@@ -313,3 +313,55 @@ class TestResourceContainer:
         result = self.container.call("https://example.com/api/data")
         assert "contents" in result
         assert result["contents"][0]["text"] == "API response"
+
+
+class TestResourceContainerDuplicates:
+    def setup_method(self):
+        self.container = ResourceContainer()
+
+    @staticmethod
+    def _result():
+        result = ResourceResult()
+        result.add_text_content("x", "text/plain")
+        return result
+
+    def test_duplicate_static_resource_raises(self):
+        self.container.add_resource("res://a", self._result())
+        with pytest.raises(FeatureContainer.DuplicateRegistration, match="res://a"):
+            self.container.add_resource("res://a", self._result())
+        assert len(self.container.schema_assembler.resource_list) == 1
+
+    def test_trailing_slash_is_same_uri(self):
+        self.container.add_resource("res://a", self._result())
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.add_resource("res://a/", self._result())
+
+    def test_function_resource_with_static_uri_raises(self):
+        self.container.add_resource("res://a", self._result())
+
+        def read_a():
+            return self._result()
+
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.register(read_a, "res://a")
+
+    def test_duplicate_template_raises(self):
+        def user(uid: str):
+            return self._result()
+
+        self.container.register(user, "res://user")
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.register(user, "res://user/")
+        assert len(self.container.schema_assembler.resource_template_list) == 1
+
+    def test_duplicate_http_resource_raises(self):
+        self.container.add_resource("https://example.com/a.png")
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.add_resource("https://example.com/a.png")
+
+    def test_different_uris_are_allowed(self):
+        self.container.add_resource("res://a", self._result())
+        self.container.add_resource("res://ab", self._result())
+        self.container.add_resource("https://example.com/a.png")
+
+        assert len(self.container.schema_assembler.resource_list) == 3

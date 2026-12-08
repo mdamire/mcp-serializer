@@ -272,3 +272,36 @@ class TestPromptsContainer:
         # Both should appear in list schema
         list_result = self.container.schema_assembler.build_list_result_schema()
         assert len(list_result["prompts"]) == 2
+
+
+class TestPromptsContainerDuplicates:
+    def setup_method(self):
+        self.container = PromptsContainer()
+
+        def greet():
+            return "hi"
+
+        self.greet = greet
+
+    def test_duplicate_function_prompt_raises(self):
+        self.container.register(self.greet, name="p")
+        with pytest.raises(FeatureContainer.DuplicateRegistration, match="p"):
+            self.container.register(self.greet, name="p")
+
+    def test_text_prompt_with_function_prompt_name_raises(self):
+        self.container.register(self.greet, name="p")
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.add_text_prompt(name="p", text="hello")
+        assert len(self.container.schema_assembler.prompts_list) == 1
+
+    def test_duplicate_text_prompt_raises(self):
+        self.container.add_text_prompt(name="p", text="hello")
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.add_text_prompt(name="p", text="again")
+
+    def test_file_prompt_with_text_prompt_name_raises(self, tmp_path):
+        path = tmp_path / "prompt.txt"
+        path.write_text("from file")
+        self.container.add_text_prompt(name="p", text="hello")
+        with pytest.raises(FeatureContainer.DuplicateRegistration):
+            self.container.add_file_prompt(name="p", file=str(path))

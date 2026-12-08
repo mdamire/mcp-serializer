@@ -682,3 +682,65 @@ def test_tool_returning_plain_value_succeeds(value, expected):
     ).response_data
 
     assert response == {"jsonrpc": "2.0", "id": 1, "result": expected}
+
+
+def _call_tool_in(tool_registry, name, arguments=None):
+    tool_initializer = MCPInitializer().add_server_info("s", "1").add_tools()
+    tool_serializer = MCPSerializer(tool_initializer, tool_registry)
+    params = {"name": name}
+    if arguments is not None:
+        params["arguments"] = arguments
+    return tool_serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}
+    ).response_data
+
+
+def test_tool_exception_is_result_with_is_error():
+    """MCP: an error raised by the tool is a result with isError, not a JSON-RPC error."""
+    tool_registry = MCPRegistry()
+
+    @tool_registry.tool()
+    def fetch(city: str):
+        raise ValueError(f"no weather data for {city}")
+
+    response = _call_tool_in(tool_registry, "fetch", {"city": "Oslo"})
+
+    assert response == {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "content": [
+                {"type": "text", "text": "ValueError: no weather data for Oslo"}
+            ],
+            "isError": True,
+        },
+    }
+
+
+def test_tool_exception_text_names_the_exception_type():
+    tool_registry = MCPRegistry()
+
+    @tool_registry.tool()
+    def lookup():
+        return {}["x"]
+
+    response = _call_tool_in(tool_registry, "lookup")
+
+    assert response["result"]["content"][0]["text"] == "KeyError: 'x'"
+    assert response["result"]["isError"] is True
+    assert "Traceback" not in str(response)
+
+
+def test_tool_argument_errors_stay_protocol_errors():
+    """Invalid arguments are still -32602 under 2025-06-18."""
+    tool_registry = MCPRegistry()
+
+    @tool_registry.tool()
+    def needs(n: int):
+        raise AssertionError("must not run")
+
+    missing = _call_tool_in(tool_registry, "needs", {})
+    wrong_type = _call_tool_in(tool_registry, "needs", {"n": "abc"})
+
+    assert missing["error"]["code"] == -32602
+    assert wrong_type["error"]["code"] == -32602

@@ -15,6 +15,7 @@ from . import errors
 from .features.base.container import FeatureContainer
 from .features.base.assembler import FeatureSchemaAssembler
 from .features.base.pagination import Pagination
+from .features.tool.result import ToolsResult
 from .contexts import ResponseContext
 
 
@@ -92,12 +93,15 @@ class RPCRequestManager:
             kwargs = self._get_arguments_param(rpc_params)
             try:
                 return self.registry.tools_container.call(name, **kwargs)
+            except FeatureContainer.FunctionCallError as e:
+                # MCP: an error raised by the tool itself is a result with
+                # isError, so the model can see it and react.
+                get_logger().exception(e)
+                return self._build_tool_error_result(e.error)
             except Exception as e:
                 data = {"tool_name": name, "arguments": kwargs, "error": str(e)}
 
-                if isinstance(e, FeatureContainer.FunctionCallError):
-                    error = errors.RPCServerError(-32001, "Tools call error", data)
-                elif isinstance(e, FeatureContainer.RegistryNotFound):
+                if isinstance(e, FeatureContainer.RegistryNotFound):
                     # MCP: an unknown tool is an Invalid params error.
                     error = errors.InvalidParams(message="Unknown tool", data=data)
                 elif isinstance(e, FeatureContainer.ParameterTypeCastingError):
@@ -117,6 +121,11 @@ class RPCRequestManager:
                 raise self.ProcessingError("tools", error) from e
         else:
             raise self.InvalidMethod(method_type)
+
+    def _build_tool_error_result(self, error: Exception):
+        result = ToolsResult(is_error=True)
+        result.add_text_content(f"{type(error).__name__}: {error}")
+        return self.registry.tools_container.schema_assembler.process_result(result)
 
     def _process_resources_request(self, rpc_params, method_type, cursor):
         if self.registry.resource_container is None:

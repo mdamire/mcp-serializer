@@ -236,14 +236,20 @@ initializer.add_resources()
 initializer.add_tools()
 
 
+# The initializer negotiates the protocol version: a supported version asked for by the client is echoed back,
+# otherwise the newest supported version is used. Pass protocol_version to cap the server at an older version:
+# MCPInitializer(protocol_version="2025-03-26")
+
+
 # You can create your own initializer by inheriting from MCPInitializer class. You can override build_result method to
-# initialize MCP client parameters.
+# use the client's initialize params, such as clientInfo.
 class MyInitializer(MCPInitializer):
     def build_result(self, client_params: dict):
-        self.protocol_version = client_params.get(
-            "protocolVersion", self.protocol_version
-        )
-        return super().build_result(client_params)
+        result = super().build_result(client_params)
+        client_name = client_params.get("clientInfo", {}).get("name")
+        if client_name:
+            result["instructions"] = f"Hello {client_name}, use the tools below."
+        return result
 
 
 ### 6. Creating a serializer

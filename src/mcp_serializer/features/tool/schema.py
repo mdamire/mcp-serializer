@@ -1,9 +1,21 @@
 import base64
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from typing import Optional, Dict, Any, List, Union
 from ..base.schema import JsonSchema
 from ..resource.schema import TextContentSchema, BinaryContentSchema
-from ..resource.schema import AnnotationSchema
+
+
+class ToolAnnotations(BaseModel):
+    """MCP ToolAnnotations: hints about how a tool behaves."""
+
+    # Keep hints this class doesn't list yet, such as ones from a newer spec.
+    model_config = ConfigDict(extra="allow")
+
+    title: Optional[str] = None
+    readOnlyHint: Optional[bool] = None
+    destructiveHint: Optional[bool] = None
+    idempotentHint: Optional[bool] = None
+    openWorldHint: Optional[bool] = None
 
 
 class ToolsDefinitionSchema(BaseModel):
@@ -12,7 +24,7 @@ class ToolsDefinitionSchema(BaseModel):
     description: Optional[str] = None
     inputSchema: Optional[JsonSchema] = None
     outputSchema: Optional[JsonSchema] = None
-    annotations: Optional[Union[AnnotationSchema, Dict[str, Any]]] = None
+    annotations: Optional[ToolAnnotations] = None
 
 
 class ToolsListSchema(BaseModel):

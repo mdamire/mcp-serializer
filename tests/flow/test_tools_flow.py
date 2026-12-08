@@ -528,3 +528,76 @@ def test_request_with_none_result_still_gets_response(monkeypatch):
     )
 
     assert response.response_data == {"jsonrpc": "2.0", "result": {}, "id": 3}
+
+
+def _tools_list_for(tool_registry):
+    tool_initializer = MCPInitializer()
+    tool_initializer.add_server_info(name="annotations-test", version="1.0.0")
+    tool_initializer.add_tools()
+    tool_serializer = MCPSerializer(tool_initializer, tool_registry)
+    response = tool_serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    )
+    return {tool["name"]: tool for tool in response.response_data["result"]["tools"]}
+
+
+def test_tool_annotations_are_published():
+    """MCP tool annotations (behaviour hints) reach tools/list unchanged."""
+    from mcp_serializer.features.tool.schema import ToolAnnotations
+
+    tool_registry = MCPRegistry()
+
+    @tool_registry.tool(
+        annotations={
+            "title": "Reader",
+            "readOnlyHint": True,
+            "openWorldHint": False,
+            "idempotentHint": True,
+        }
+    )
+    def read_only(a: int):
+        return a
+
+    @tool_registry.tool(annotations=ToolAnnotations(destructiveHint=True))
+    def delete_all(a: int):
+        return a
+
+    @tool_registry.tool()
+    def no_annotations(a: int):
+        return a
+
+    tools = _tools_list_for(tool_registry)
+
+    assert tools["read_only"]["annotations"] == {
+        "title": "Reader",
+        "readOnlyHint": True,
+        "openWorldHint": False,
+        "idempotentHint": True,
+    }
+    assert tools["delete_all"]["annotations"] == {"destructiveHint": True}
+    assert "annotations" not in tools["no_annotations"]
+
+
+def test_tool_annotations_keep_unknown_hints():
+    """Hints not modelled yet (e.g. from a newer spec) are passed through."""
+    tool_registry = MCPRegistry()
+
+    @tool_registry.tool(annotations={"readOnlyHint": True, "futureHint": "x"})
+    def tool_a(a: int):
+        return a
+
+    tools = _tools_list_for(tool_registry)
+
+    assert tools["tool_a"]["annotations"] == {"readOnlyHint": True, "futureHint": "x"}
+
+
+def test_tool_annotations_invalid_value_fails_at_registration():
+    from pydantic import ValidationError
+
+    tool_registry = MCPRegistry()
+
+    with pytest.raises(ValidationError):
+
+        @tool_registry.tool(annotations={"readOnlyHint": "maybe"})
+        def tool_b(a: int):
+            return a

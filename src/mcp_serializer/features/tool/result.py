@@ -108,11 +108,9 @@ class ToolsResult:
                 return resource_registry
 
         # get from resource template list
-        for (
-            resource_template_registry
-        ) in resource_container.schema_assembler.resource_template_list:
-            if uri.startswith(resource_template_registry.uri):
-                return resource_template_registry
+        template_registry, _ = resource_container.find_template_match(uri)
+        if template_registry:
+            return template_registry
 
         # to do get http resource info from resource container's assembler
 

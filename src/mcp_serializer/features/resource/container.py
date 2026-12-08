@@ -84,23 +84,39 @@ class ResourceContainer(FeatureContainer):
                 return self.registrations[saved_uri]
         return None
 
-    def _find_prefix_match(self, uri: str):
-        for saved_uri in sorted(self.registrations.keys()):
-            if uri.startswith(saved_uri):
-                return self.registrations[saved_uri]
-        return None
+    def _match_template(self, uri: str, registry: FunctionRegistry):
+        """Return the path params if uri fills this template, else None.
 
-    def _extract_path_params(self, uri: str, registry):
-        remaining_path = uri[len(registry.uri) :].strip("/")
-        param_list = remaining_path.split("/") if remaining_path else []
+        The template is "<base>/{arg1}/{arg2}...": uri must start with the
+        base followed by "/", and have exactly one non-empty segment per
+        argument.
+        """
+        prefix = registry.uri + "/"
+        if not uri.startswith(prefix):
+            return None
+        segments = uri[len(prefix) :].rstrip("/").split("/")
+        arguments = registry.metadata.arguments
+        if len(segments) != len(arguments) or not all(segments):
+            return None
+        return {arg.name: value for arg, value in zip(arguments, segments)}
 
-        params = {}
-        if isinstance(registry, FunctionRegistry) and param_list:
-            for i, param_value in enumerate(param_list):
-                if i < len(registry.metadata.arguments):
-                    arg_name = registry.metadata.arguments[i].name
-                    params[arg_name] = param_value
-        return params
+    def find_template_match(self, uri: str):
+        """Find the template that uri fills: (registry, params) or (None, None).
+
+        Static resources only match exactly, never by prefix. If several
+        templates fit, the one with the longest base uri wins.
+        """
+        templates = [
+            registry
+            for registry in self.registrations.values()
+            if isinstance(registry, FunctionRegistry)
+            and registry.metadata.has_arguments
+        ]
+        for registry in sorted(templates, key=lambda r: len(r.uri), reverse=True):
+            params = self._match_template(uri, registry)
+            if params is not None:
+                return registry, params
+        return None, None
 
     def _get_registry(self, uri: str):
         # Try exact match first
@@ -108,12 +124,9 @@ class ResourceContainer(FeatureContainer):
         if registry:
             return registry, {}
 
-        # Try prefix match
-        registry = self._find_prefix_match(uri)
+        registry, params = self.find_template_match(uri)
         if not registry:
             raise self.RegistryNotFound(uri)
-
-        params = self._extract_path_params(uri, registry)
 
         return registry, params
 
@@ -128,5 +141,7 @@ class ResourceContainer(FeatureContainer):
         else:
             result = registry.result
 
-        processed_result = self.schema_assembler.process_content(result, registry)
+        processed_result = self.schema_assembler.process_content(
+            result, registry, uri
+        )
         return processed_result

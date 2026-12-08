@@ -195,6 +195,30 @@ class TestToolsResult:
         assert result.description == "A test resource"
         assert result.mimeType == "text/plain"
 
+    def test_add_resource_link_template_respects_path_boundary(self):
+        """A link to res://users/9 uses the res://users template, not res://user."""
+        from mcp_serializer.features.resource.container import ResourceContainer
+
+        container = ResourceContainer()
+
+        def user(uid: str):
+            return None
+
+        def users(gid: str):
+            return None
+
+        container.register(user, "res://user", description="one user")
+        container.register(users, "res://users", description="a group")
+        mock_registry = Mock()
+        mock_registry.resource_container = container
+
+        result = self.tools_content.add_resource_link(
+            "res://users/9", registry=mock_registry
+        )
+
+        assert result.uri == "res://users/9"
+        assert result.description == "a group"
+
     def test_add_embedded_resource_no_data(self):
         with pytest.raises(
             ValueError, match="Either 'text' or 'blob' must be provided"

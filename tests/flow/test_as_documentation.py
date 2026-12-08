@@ -746,7 +746,7 @@ def test_resources_read():
                     "name": "get_weather",
                     "title": "indicated cold/hot in the city",
                     "text": "today is cold in Paris",
-                    "uri": "resource/weather",
+                    "uri": "resource/weather/Paris",
                 },
                 {
                     "uri": f"file://{temp_weather_file_path}",

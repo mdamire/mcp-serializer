@@ -110,41 +110,83 @@ class TestResourceContainer:
         registry = self.container._find_exact_match("file://nonexistent.txt")
         assert registry is None
 
-    def test_find_prefix_match_success(self):
-        def sample_func():
-            return "test"
-
-        self.container.register(sample_func, "file://test")
-        registry = self.container._find_prefix_match("file://test/param1")
-
-        assert registry is not None
-        assert registry.uri == "file://test"
-
-    def test_find_prefix_match_not_found(self):
-        registry = self.container._find_prefix_match("file://nonexistent")
-        assert registry is None
-
-    def test_extract_path_params_function_registry(self):
+    def test_find_template_match_success(self):
         def sample_func(param1: str, param2: str):
             return "test"
 
         self.container.register(sample_func, "file://test")
-        registry = self.container.registrations["file://test"]
-
-        params = self.container._extract_path_params(
-            "file://test/value1/value2", registry
+        registry, params = self.container.find_template_match(
+            "file://test/value1/value2"
         )
 
+        assert registry.uri == "file://test"
         assert params == {"param1": "value1", "param2": "value2"}
 
-    def test_extract_path_params_content_registry(self):
-        result = ResourceResult()
-        self.container.add_resource("file://test", result)
-        registry = self.container.registrations["file://test"]
+    def test_find_template_match_not_found(self):
+        registry, params = self.container.find_template_match("file://nonexistent")
+        assert registry is None
+        assert params is None
 
-        params = self.container._extract_path_params("file://test/extra/path", registry)
+    def test_template_match_respects_path_boundary(self):
+        """res://users/9 must not match the res://user template."""
 
-        assert params == {}
+        def user(uid: str):
+            return "user"
+
+        def users(gid: str):
+            return "users"
+
+        self.container.register(user, "res://user")
+        self.container.register(users, "res://users")
+
+        registry, params = self.container._get_registry("res://users/9")
+
+        assert registry.uri == "res://users"
+        assert params == {"gid": "9"}
+
+    def test_template_match_longest_base_wins(self):
+        def item(item_id: str):
+            return "item"
+
+        def detail(detail_id: str):
+            return "detail"
+
+        self.container.register(item, "res://a")
+        self.container.register(detail, "res://a/detail")
+
+        registry, params = self.container._get_registry("res://a/detail/7")
+
+        assert registry.uri == "res://a/detail"
+        assert params == {"detail_id": "7"}
+
+    @pytest.mark.parametrize(
+        "uri", ["res://user/5/6", "res://user//5", "res://user/5/6/7"]
+    )
+    def test_template_wrong_segment_count_not_found(self, uri):
+        def user(uid: str):
+            return "user"
+
+        self.container.register(user, "res://user")
+
+        with pytest.raises(FeatureContainer.RegistryNotFound):
+            self.container._get_registry(uri)
+
+    def test_template_trailing_slash_is_ignored(self):
+        def user(uid: str):
+            return "user"
+
+        self.container.register(user, "res://user")
+
+        registry, params = self.container._get_registry("res://user/5/")
+
+        assert registry.uri == "res://user"
+        assert params == {"uid": "5"}
+
+    def test_static_resource_is_not_prefix_matched(self):
+        self.container.add_resource("file://test", ResourceResult())
+
+        with pytest.raises(FeatureContainer.RegistryNotFound):
+            self.container._get_registry("file://test/extra/path")
 
     def test_get_registry_exact_match(self):
         def sample_func():

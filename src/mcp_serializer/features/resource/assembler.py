@@ -112,7 +112,7 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
         schema = self._build_non_none_dict(schema)
         return schema
 
-    def process_content(self, resource_result, resource_registry):
+    def process_content(self, resource_result, resource_registry, uri=None):
         if not isinstance(resource_result, ResourceResult):
             raise self.UnsupportedResultTypeError(type(resource_result))
 
@@ -120,7 +120,8 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
 
         for content in content_list:
             # get info from content/registry/metadata
-            content.uri = content.uri or resource_registry.uri
+            # the uri that was read, e.g. res://user/5, not the template base
+            content.uri = content.uri or uri or resource_registry.uri
             content.name = content.name or resource_registry.extra.get("name")
             content.title = content.title or resource_registry.extra.get("title")
             content.annotations = content.annotations or resource_registry.extra.get(

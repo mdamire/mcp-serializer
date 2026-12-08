@@ -486,3 +486,45 @@ def test_text_result_has_no_null_fields():
 
     assert result["content"] == [{"type": "text", "text": "ok"}]
     assert "structuredContent" not in result
+
+
+def test_ping_returns_empty_result():
+    """MCP: ping is answered with an empty result."""
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    )
+
+    assert response.response_data == {"jsonrpc": "2.0", "result": {}, "id": 1}
+
+
+def test_ping_notification_gets_no_response():
+    """A ping without an id is a notification and is not answered."""
+    response = serializer.process_request({"jsonrpc": "2.0", "method": "ping"})
+
+    assert response.response_data is None
+
+
+def test_ping_in_batch():
+    """Ping inside a batch gets its own empty result."""
+    response = serializer.process_request(
+        [
+            {"jsonrpc": "2.0", "id": "p", "method": "ping"},
+            {**LIST_REQUEST, "id": 2},
+        ]
+    )
+
+    data = response.response_data
+    assert data[0] == {"jsonrpc": "2.0", "result": {}, "id": "p"}
+    assert data[1]["id"] == 2 and "tools" in data[1]["result"]
+
+
+def test_request_with_none_result_still_gets_response(monkeypatch):
+    """A request with an id is always answered, even if the handler returns None."""
+    manager = serializer.request_manager
+    monkeypatch.setattr(manager, "_process_ping_request", lambda **kwargs: None)
+
+    response = serializer.process_request(
+        {"jsonrpc": "2.0", "id": 3, "method": "ping"}
+    )
+
+    assert response.response_data == {"jsonrpc": "2.0", "result": {}, "id": 3}

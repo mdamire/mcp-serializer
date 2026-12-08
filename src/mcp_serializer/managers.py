@@ -36,6 +36,7 @@ class RPCRequestManager:
 
     class MethodPrefix:
         initialize = "initialize"
+        ping = "ping"
         tools = "tools"
         resources = "resources"
         prompts = "prompts"
@@ -63,6 +64,10 @@ class RPCRequestManager:
         ):
             del result["capabilities"][self.MethodPrefix.prompts]
         return result
+
+    def _process_ping_request(self, **kwargs):
+        # MCP: a ping must be answered promptly with an empty result.
+        return {}
 
     def _process_tools_request(self, rpc_params, method_type, cursor):
         if self.registry.tools_container is None:
@@ -180,6 +185,7 @@ class RPCRequestManager:
     def _get_processor_mapping(self):
         return {
             self.MethodPrefix.initialize: self._process_initialize_request,
+            self.MethodPrefix.ping: self._process_ping_request,
             self.MethodPrefix.tools: self._process_tools_request,
             self.MethodPrefix.resources: self._process_resources_request,
             self.MethodPrefix.prompts: self._process_prompts_request,
@@ -233,11 +239,14 @@ class RPCRequestManager:
     ) -> Union[JsonRpcErrorResponse, JsonRpcSuccessResponse, None]:
         try:
             result = self._get_request_result(rpc_request)
-            response = (
-                JsonRpcSuccessResponse(id=rpc_request.id, result=result)
-                if result
-                else None
-            )
+            # Only notifications go unanswered. An empty result such as {} is
+            # still a valid result and must be sent.
+            if rpc_request.id is None:
+                response = None
+            else:
+                response = JsonRpcSuccessResponse(
+                    id=rpc_request.id, result={} if result is None else result
+                )
         except Exception as e:
             get_logger().exception(e)
             if isinstance(e, self.ProcessingError):

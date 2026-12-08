@@ -56,7 +56,7 @@ class PromptsSchemaAssembler(FeatureSchemaAssembler):
                 description=arg.description,
                 required=arg.required,
             )
-            arguments.append(arg_schema.model_dump())
+            arguments.append(arg_schema.model_dump(exclude_none=True))
 
         return arguments
 
@@ -68,7 +68,7 @@ class PromptsSchemaAssembler(FeatureSchemaAssembler):
         paginated_prompts, next_cursor = pagination.paginate(self.prompts_list, cursor)
         return PromptsListSchema(
             prompts=paginated_prompts, nextCursor=next_cursor
-        ).model_dump()
+        ).model_dump(exclude_none=True)
 
     def _check_tuple_result(self, result) -> bool:
         return (

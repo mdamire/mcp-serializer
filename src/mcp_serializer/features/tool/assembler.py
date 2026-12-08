@@ -101,17 +101,19 @@ class ToolsSchemaAssembler(FeatureSchemaAssembler):
         paginated_tools, next_cursor = pagination.paginate(self.tools_list, cursor)
         return ToolsListSchema(
             tools=paginated_tools, nextCursor=next_cursor
-        ).model_dump()
+        ).model_dump(exclude_none=True)
 
     def process_result(self, result):
         result_schema = ResultSchema()
         if isinstance(result, ToolsResult):
             if result.content_list:
                 result_schema.content = [
-                    item.model_dump() if hasattr(item, "model_dump") else item
+                    item.model_dump(exclude_none=True)
+                    if hasattr(item, "model_dump")
+                    else item
                     for item in result.content_list
                 ]
-            if result.structured_content:
+            if result.structured_content is not None:
                 result_schema.structuredContent = result.structured_content
             if result.is_error:
                 result_schema.isError = result.is_error
@@ -120,7 +122,9 @@ class ToolsSchemaAssembler(FeatureSchemaAssembler):
         elif isinstance(result, dict):
             result_schema.structuredContent = result
         elif isinstance(result, str):
-            result_schema.content = [TextContent(text=result).model_dump()]
+            result_schema.content = [
+                TextContent(text=result).model_dump(exclude_none=True)
+            ]
         else:
             raise self.UnsupportedResultTypeError(type(result))
 

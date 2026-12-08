@@ -52,9 +52,7 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
                     or metadata.description,
                     "mimeType": resource_registry.extra.get("mime_type"),
                     "size": resource_registry.extra.get("size"),
-                    "annotations": self._remove_none_from_dict(
-                        resource_registry.extra.get("annotations")
-                    ),
+                    "annotations": resource_registry.extra.get("annotations"),
                 }
             else:
                 definition_kwargs = {
@@ -64,9 +62,7 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
                     "description": resource_registry.extra.get("description"),
                     "mimeType": resource_registry.extra.get("mime_type"),
                     "size": resource_registry.extra.get("size"),
-                    "annotations": self._remove_none_from_dict(
-                        resource_registry.extra.get("annotations")
-                    ),
+                    "annotations": resource_registry.extra.get("annotations"),
                 }
 
             # build definition schema

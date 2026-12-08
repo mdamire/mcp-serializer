@@ -354,10 +354,12 @@ def test_tools_list():
                             "wind_speed": {
                                 "type": "number",
                                 "description": "The wind speed in mph",
+                                "default": None,
                             },
                             "humidity": {
                                 "type": "number",
                                 "description": "The humidity percentage",
+                                "default": None,
                             },
                         },
                         "required": ["city", "temperature"],

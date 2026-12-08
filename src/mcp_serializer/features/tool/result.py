@@ -225,7 +225,7 @@ class ToolsResult:
         else:
             raise ValueError("Content must be a valid Pydantic model or dictionary")
 
-        if self.structured_content:
+        if self.structured_content is not None:
             raise ValueError("Structured content already exists")
 
         self.structured_content = content_dict

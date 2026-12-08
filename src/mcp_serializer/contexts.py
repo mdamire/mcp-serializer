@@ -1,7 +1,6 @@
 from typing import Union
 
 from .schema import JsonRpcRequest, JsonRpcErrorResponse, JsonRpcSuccessResponse
-from .features.base.assembler import FeatureSchemaAssembler
 
 
 class ResponseEntry:
@@ -17,7 +16,7 @@ class ResponseEntry:
 
     def _build_data(self) -> dict:
         return (
-            FeatureSchemaAssembler()._build_non_none_dict(self.response)
+            self.response.model_dump(exclude_none=True)
             if self.response
             else None
         )

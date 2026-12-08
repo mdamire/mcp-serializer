@@ -90,6 +90,7 @@ class TestToolsSchemaAssembler:
         tool = self.assembler.tools_list[0]
         assert tool["inputSchema"] == {
             "type": "object",
+            "properties": {},
             "additionalProperties": False,
         }
 

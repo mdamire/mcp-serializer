@@ -386,3 +386,94 @@ def test_batch_as_json_string():
 
     assert isinstance(response.response_data, list)
     assert response.response_data[0]["id"] == 1
+
+
+# ============================================================================
+# Tool output is passed through unchanged (no None stripping)
+# ============================================================================
+
+
+def _payload_serializer():
+    from typing import Optional
+
+    class NullableOut(BaseModel):
+        value: Optional[int]
+
+    payload_registry = MCPRegistry()
+
+    @payload_registry.tool()
+    def falsy_values() -> dict:
+        return {"flags": [0, 1, False, "", None], "empty": {}, "missing": None}
+
+    @payload_registry.tool()
+    def nullable_model() -> NullableOut:
+        return NullableOut(value=None)
+
+    @payload_registry.tool()
+    def empty_dict() -> dict:
+        return {}
+
+    @payload_registry.tool()
+    def empty_structured():
+        result = ToolsResult()
+        result.add_structured_content({})
+        return result
+
+    @payload_registry.tool()
+    def with_defaults(level: int = 0, note: Optional[str] = None):
+        return "ok"
+
+    payload_initializer = MCPInitializer()
+    payload_initializer.add_server_info("payload-server", "1.0.0")
+    payload_initializer.add_tools()
+    return MCPSerializer(payload_initializer, payload_registry)
+
+
+def _call_tool(name):
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": name},
+    }
+    return _payload_serializer().process_request(request).response_data["result"]
+
+
+def test_tool_payload_keeps_falsy_and_none_values():
+    result = _call_tool("falsy_values")
+
+    assert result["structuredContent"] == {
+        "flags": [0, 1, False, "", None],
+        "empty": {},
+        "missing": None,
+    }
+
+
+def test_tool_model_with_none_field_keeps_structured_content():
+    result = _call_tool("nullable_model")
+
+    assert result["structuredContent"] == {"value": None}
+
+
+@pytest.mark.parametrize("name", ["empty_dict", "empty_structured"])
+def test_tool_empty_structured_content_is_kept(name):
+    result = _call_tool(name)
+
+    assert result["structuredContent"] == {}
+
+
+def test_tool_schema_keeps_falsy_and_none_defaults():
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    result = _payload_serializer().process_request(request).response_data["result"]
+
+    tool = next(t for t in result["tools"] if t["name"] == "with_defaults")
+    assert tool["inputSchema"]["properties"]["level"]["default"] == 0
+    assert tool["inputSchema"]["properties"]["note"]["default"] is None
+    assert "nextCursor" not in result
+
+
+def test_text_result_has_no_null_fields():
+    result = _call_tool("with_defaults")
+
+    assert result["content"] == [{"type": "text", "text": "ok"}]
+    assert "structuredContent" not in result

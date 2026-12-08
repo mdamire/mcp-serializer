@@ -58,10 +58,14 @@ class PromptsResult:
         if not content:
             raise ValueError("Content is required for message")
 
-        content = content.model_dump() if hasattr(content, "model_dump") else content
+        content = (
+            content.model_dump(exclude_none=True)
+            if hasattr(content, "model_dump")
+            else content
+        )
 
         message = PromptMessageSchema(role=role, content=content)
-        self.messages.append(message.model_dump())
+        self.messages.append(message.model_dump(exclude_none=True))
         return message
 
     def add_text(
@@ -270,5 +274,5 @@ class PromptsResult:
             )
 
         embedded_resource = EmbeddedResource(resource=resource_schema)
-        self._add_message(role, embedded_resource.model_dump())
+        self._add_message(role, embedded_resource.model_dump(exclude_none=True))
         return embedded_resource

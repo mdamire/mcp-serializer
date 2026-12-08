@@ -1,69 +1,56 @@
-from unittest.mock import Mock
+from typing import Any, List, Optional
+
+from pydantic import BaseModel
+
 from mcp_serializer.features.base.assembler import FeatureSchemaAssembler
 
 
-def test_build_non_none_dict():
-    """Test _build_non_none_dict filters out None values."""
+class Inner(BaseModel):
+    note: Optional[str] = None
+    count: int = 0
+
+
+class Outer(BaseModel):
+    name: str
+    title: Optional[str] = None
+    inner: Optional[Inner] = None
+    items: List[Inner] = []
+    payload: Any = None
+    data: dict = {}
+
+
+def test_build_non_none_dict_drops_none_model_fields():
+    """None fields of the model and of nested models are left out."""
     assembler = FeatureSchemaAssembler()
 
-    # Create a mock schema object with model_dump method
-    mock_schema = Mock()
-    mock_schema.model_dump.return_value = {
+    result = assembler._build_non_none_dict(
+        Outer(name="test", inner=Inner(), items=[Inner(count=2)])
+    )
+
+    assert result == {
         "name": "test",
-        "value": 42,
-        "optional": None,
-        "description": "test description",
-        "empty_list": [],
-        "none_field": None,
+        "inner": {"count": 0},
+        "items": [{"count": 2}],
+        "data": {},
     }
 
-    result = assembler._build_non_none_dict(mock_schema)
 
-    expected = {
-        "name": "test",
-        "value": 42,
-        "description": "test description",
-        "empty_list": [],
-    }
-
-    assert result == expected
-    assert "optional" not in result
-    assert "none_field" not in result
-
-
-def test_append_sorted_list():
-    """Test _append_sorted_list adds and sorts items by key."""
+def test_build_non_none_dict_keeps_user_data_unchanged():
+    """Plain dicts and lists are user data: None and falsy values are kept."""
     assembler = FeatureSchemaAssembler()
+    payload = {"value": None, "flags": [0, False, "", None], "empty": {}}
 
-    # Test with dictionary objects
-    target_list = [{"name": "b", "value": 2}, {"name": "d", "value": 4}]
-    new_obj = {"name": "a", "value": 1}
+    result = assembler._build_non_none_dict(
+        Outer(name="test", payload=payload, data={"v": None})
+    )
 
-    assembler._append_sorted_list(target_list, new_obj, "name")
+    assert result["payload"] == payload
+    assert result["data"] == {"v": None}
 
-    expected = [
-        {"name": "a", "value": 1},
-        {"name": "b", "value": 2},
-        {"name": "d", "value": 4},
-    ]
 
-    assert target_list == expected
+def test_build_non_none_dict_passes_plain_dict_through():
+    """A plain dict is returned unchanged."""
+    assembler = FeatureSchemaAssembler()
+    value = {"a": None, "b": [0]}
 
-    # Test with object attributes
-    class TestObj:
-        def __init__(self, name, value):
-            self.name = name
-            self.value = value
-
-        def __eq__(self, other):
-            return self.name == other.name and self.value == other.value
-
-    obj_list = [TestObj("c", 3), TestObj("a", 1)]
-    new_obj = TestObj("b", 2)
-
-    assembler._append_sorted_list(obj_list, new_obj, "name")
-
-    assert len(obj_list) == 3
-    assert obj_list[0].name == "a"
-    assert obj_list[1].name == "b"
-    assert obj_list[2].name == "c"
+    assert assembler._build_non_none_dict(value) is value

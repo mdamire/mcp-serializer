@@ -15,11 +15,12 @@ class ResponseEntry:
         self.data = self._build_data()
 
     def _build_data(self) -> dict:
-        return (
-            self.response.model_dump(exclude_none=True)
-            if self.response
-            else None
-        )
+        if not self.response:
+            return None
+        data = self.response.model_dump(exclude_none=True)
+        # JSON-RPC requires "id" in every response (null if unreadable); exclude_none drops it.
+        data.setdefault("id", None)
+        return data
 
     @property
     def is_error(self) -> bool:

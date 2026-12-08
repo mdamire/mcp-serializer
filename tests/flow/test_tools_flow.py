@@ -273,6 +273,9 @@ def test_invalid_json_is_parse_error(request_str):
 
     assert response.response_data["error"]["code"] == -32700
     assert response.history[0].is_error
+    # JSON-RPC requires "id" in every response, null when it can't be read.
+    assert "id" in response.response_data
+    assert response.response_data["id"] is None
 
 
 @pytest.mark.parametrize(
@@ -293,6 +296,8 @@ def test_invalid_request_is_invalid_request_error(request_data):
 
     assert response.response_data["error"]["code"] == -32600
     assert response.history[0].is_error
+    assert "id" in response.response_data
+    assert response.response_data["id"] is None
 
 
 def test_batch_request():
@@ -354,6 +359,8 @@ def test_empty_batch_returns_single_error():
 
     assert isinstance(response.response_data, dict)
     assert response.response_data["error"]["code"] == -32600
+    assert "id" in response.response_data
+    assert response.response_data["id"] is None
 
 
 def test_batch_invalid_member_gets_own_error():
@@ -367,6 +374,7 @@ def test_batch_invalid_member_gets_own_error():
     assert len(data) == 3
     assert data[0]["id"] == 1 and "result" in data[0]
     assert data[1]["error"]["code"] == -32600
+    assert "id" in data[1] and data[1]["id"] is None
     assert data[2]["id"] == 2 and "result" in data[2]
     assert [entry.is_error for entry in response.history] == [False, True, False]
 
@@ -378,6 +386,7 @@ def test_batch_of_non_objects_gets_error_per_member():
     data = response.response_data
     assert isinstance(data, list)
     assert [item["error"]["code"] for item in data] == [-32600, -32600, -32600]
+    assert all("id" in item and item["id"] is None for item in data)
 
 
 def test_batch_as_json_string():

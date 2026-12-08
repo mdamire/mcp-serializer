@@ -256,6 +256,57 @@ class TestToolsSchemaAssembler:
             "content": [{"type": "text", "text": text}]
         }
 
+    def test_process_result_model_has_text_fallback(self):
+        """MCP: structuredContent SHOULD also be sent as JSON text."""
+
+        class Weather(BaseModel):
+            temp: float
+            cond: str
+
+        result = self.assembler.process_result(Weather(temp=21.5, cond="sunny"))
+
+        assert result == {
+            "content": [{"type": "text", "text": '{"temp":21.5,"cond":"sunny"}'}],
+            "structuredContent": {"temp": 21.5, "cond": "sunny"},
+        }
+
+    @pytest.mark.parametrize(
+        "value, text",
+        [({"a": None, "b": [1]}, '{"a":null,"b":[1]}'), ({}, "{}")],
+    )
+    def test_process_result_dict_has_text_fallback(self, value, text):
+        result = self.assembler.process_result(value)
+
+        assert result == {
+            "content": [{"type": "text", "text": text}],
+            "structuredContent": value,
+        }
+
+    def test_tools_result_structured_only_gets_text_fallback(self):
+        tools_result = ToolsResult()
+        tools_result.add_structured_content({"x": 1})
+
+        result = self.assembler.process_result(tools_result)
+
+        assert result["content"] == [{"type": "text", "text": '{"x":1}'}]
+        assert result["structuredContent"] == {"x": 1}
+
+    def test_tools_result_own_content_is_kept(self):
+        """No fallback is added when the tool set its own content."""
+        tools_result = ToolsResult()
+        tools_result.add_text_content("custom summary")
+        tools_result.add_structured_content({"x": 1})
+
+        result = self.assembler.process_result(tools_result)
+
+        assert result["content"] == [{"type": "text", "text": "custom summary"}]
+        assert result["structuredContent"] == {"x": 1}
+
+    def test_plain_text_result_has_no_structured_content(self):
+        result = self.assembler.process_result("plain")
+
+        assert result == {"content": [{"type": "text", "text": "plain"}]}
+
     def test_process_result_list_of_models_is_text(self):
         class Point(BaseModel):
             x: int

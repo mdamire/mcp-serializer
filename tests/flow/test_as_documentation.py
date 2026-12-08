@@ -474,7 +474,14 @@ def test_tools_call():
         "jsonrpc": "2.0",
         "id": "3",
         "result": {
-            "content": [],
+            # structuredContent is also sent as JSON text, for clients that
+            # only read content.
+            "content": [
+                {
+                    "type": "text",
+                    "text": '{"temperature":72.5,"condition":"sunny","humidity":65.0}',
+                }
+            ],
             "structuredContent": {
                 "condition": "sunny",
                 "humidity": 65.0,

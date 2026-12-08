@@ -510,6 +510,8 @@ The following examples demonstrate the complete request-response cycle using the
 
 #### Call Tool - Pydantic Model Return
 
+A returned Pydantic model or dict is sent as `structuredContent`. The same data is also sent as JSON text in `content`, for clients that don't read `structuredContent`.
+
 **Request:**
 ```json
 {
@@ -531,7 +533,12 @@ The following examples demonstrate the complete request-response cycle using the
     "jsonrpc": "2.0",
     "id": 3,
     "result": {
-        "content": [],
+        "content": [
+            {
+                "type": "text",
+                "text": "{\"temperature\":72.5,\"condition\":\"sunny\",\"humidity\":65.0}"
+            }
+        ],
         "structuredContent": {
             "condition": "sunny",
             "humidity": 65.0,

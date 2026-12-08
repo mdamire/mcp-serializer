@@ -139,4 +139,13 @@ class ToolsSchemaAssembler(FeatureSchemaAssembler):
         else:
             raise self.UnsupportedResultTypeError(type(result))
 
+        # MCP: a tool returning structuredContent SHOULD also return it as
+        # JSON text, for clients that don't read structuredContent. Content
+        # the tool set itself is kept as is.
+        if result_schema.structuredContent is not None and not result_schema.content:
+            result_schema.content = [
+                TextContent(text=to_json(result_schema.structuredContent).decode())
+                .model_dump(exclude_none=True)
+            ]
+
         return self._build_non_none_dict(result_schema)

@@ -229,6 +229,37 @@ class TestToolsSchemaAssembler:
         assert result["structuredContent"]["message"] == "test"
         assert result["structuredContent"]["status"] == 200
 
-    def test_process_result_unsupported_type(self):
+    @pytest.mark.parametrize("value", [{1, 2}, object()])
+    def test_process_result_unsupported_type(self, value):
         with pytest.raises(FeatureSchemaAssembler.UnsupportedResultTypeError):
-            self.assembler.process_result(["invalid_content"])
+            self.assembler.process_result(value)
+
+    def test_process_result_none_is_empty_content(self):
+        assert self.assembler.process_result(None) == {"content": []}
+
+    @pytest.mark.parametrize(
+        "value, text",
+        [
+            (5, "5"),
+            (1.5, "1.5"),
+            (True, "true"),
+            (False, "false"),
+            (0, "0"),
+            ([1, "a", None], '[1,"a",null]'),
+            ([], "[]"),
+            ((1, 2), "[1,2]"),
+        ],
+    )
+    def test_process_result_json_value_is_text(self, value, text):
+        """Non-object JSON values can't be structuredContent; sent as JSON text."""
+        assert self.assembler.process_result(value) == {
+            "content": [{"type": "text", "text": text}]
+        }
+
+    def test_process_result_list_of_models_is_text(self):
+        class Point(BaseModel):
+            x: int
+
+        result = self.assembler.process_result([Point(x=1), Point(x=2)])
+
+        assert result == {"content": [{"type": "text", "text": '[{"x":1},{"x":2}]'}]}

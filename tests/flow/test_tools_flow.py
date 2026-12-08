@@ -656,3 +656,29 @@ def test_null_arguments_is_same_as_no_arguments():
 
     assert response["error"]["code"] == -32602
     assert response["error"]["data"]["missing_parameter"] == "a"
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (None, {"content": []}),
+        (7, {"content": [{"type": "text", "text": "7"}]}),
+        ([1, 2], {"content": [{"type": "text", "text": "[1,2]"}]}),
+    ],
+)
+def test_tool_returning_plain_value_succeeds(value, expected):
+    """Tools returning None, numbers or lists succeed instead of -32603."""
+    tool_registry = MCPRegistry()
+
+    @tool_registry.tool()
+    def plain():
+        return value
+
+    tool_initializer = MCPInitializer().add_server_info("s", "1").add_tools()
+    tool_serializer = MCPSerializer(tool_initializer, tool_registry)
+
+    response = tool_serializer.process_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "plain"}}
+    ).response_data
+
+    assert response == {"jsonrpc": "2.0", "id": 1, "result": expected}

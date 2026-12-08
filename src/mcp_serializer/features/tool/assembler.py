@@ -1,6 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel
-from pydantic_core import PydanticUndefined
+from pydantic_core import PydanticUndefined, to_json
 import inspect
 from ..base.pagination import Pagination
 from .schema import ToolsDefinitionSchema, ToolsListSchema, ResultSchema, TextContent
@@ -124,6 +124,17 @@ class ToolsSchemaAssembler(FeatureSchemaAssembler):
         elif isinstance(result, str):
             result_schema.content = [
                 TextContent(text=result).model_dump(exclude_none=True)
+            ]
+        elif result is None:
+            # Nothing to report: an empty content list.
+            pass
+        elif isinstance(result, (bool, int, float, list, tuple)):
+            # structuredContent must be an object, so other JSON values are
+            # sent as their JSON text.
+            result_schema.content = [
+                TextContent(text=to_json(result).decode()).model_dump(
+                    exclude_none=True
+                )
             ]
         else:
             raise self.UnsupportedResultTypeError(type(result))

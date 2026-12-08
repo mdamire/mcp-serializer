@@ -4,6 +4,7 @@ from .schema import (
     ResourceListResultSchema,
     ResourceTemplateListResultSchema,
     ResourceDefinitionSchema,
+    ResourceTemplateDefinitionSchema,
 )
 from .result import ResourceResult
 from .schema import ResultSchema
@@ -36,7 +37,7 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
                 uri += "/{" + argument.name + "}"
         return uri
 
-    def _build_definition_schema(self, resource_registry_list):
+    def _build_definition_schema(self, resource_registry_list, is_template=False):
         from .container import FunctionRegistry
 
         resource_schema_list = []
@@ -66,7 +67,15 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
                 }
 
             # build definition schema
-            definition_schema = ResourceDefinitionSchema(**definition_kwargs)
+            if is_template:
+                # MCP ResourceTemplate: "uriTemplate" instead of "uri", no "size".
+                definition_kwargs["uriTemplate"] = definition_kwargs.pop("uri")
+                definition_kwargs.pop("size")
+                definition_schema = ResourceTemplateDefinitionSchema(
+                    **definition_kwargs
+                )
+            else:
+                definition_schema = ResourceDefinitionSchema(**definition_kwargs)
 
             # add metadata to definition_schema
             resource_schema_list.append(self._build_non_none_dict(definition_schema))
@@ -91,7 +100,7 @@ class ResourceSchemaAssembler(FeatureSchemaAssembler):
         self, page_size: int = 10, cursor: Optional[str] = None
     ):
         resource_template_schema_list = self._build_definition_schema(
-            self.resource_template_list
+            self.resource_template_list, is_template=True
         )
         pagination = Pagination(page_size)
         paginated_template_schema_list, next_cursor = pagination.paginate(

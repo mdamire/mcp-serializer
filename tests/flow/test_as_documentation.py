@@ -682,7 +682,7 @@ def test_resources_templates_list():
         "result": {
             "resourceTemplates": [
                 {
-                    "uri": "resource/weather/{city}",
+                    "uriTemplate": "resource/weather/{city}",
                     "name": "get_weather",
                     "title": "Get weather information for a given city",
                     "description": "Returns weather data for the specified city including temperature and conditions.",

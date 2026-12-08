@@ -72,7 +72,41 @@ class TestResourceSchemaAssembler:
 
         assert "resourceTemplates" in result
         assert len(result["resourceTemplates"]) == 1
-        assert result["resourceTemplates"][0]["uri"] == "file://test/{param}"
+        assert result["resourceTemplates"][0]["uriTemplate"] == "file://test/{param}"
+        assert "uri" not in result["resourceTemplates"][0]
+
+    def test_template_has_no_size(self):
+        """MCP ResourceTemplate has no size; plain resources keep theirs."""
+
+        def template_func(param: str):
+            return f"test-{param}"
+
+        def plain_func():
+            return "test"
+
+        template = FunctionRegistry(
+            FunctionParser(template_func).function_metadata, "file://tpl"
+        )
+        template.extra = {"size": 10, "mime_type": "text/plain"}
+        plain = FunctionRegistry(
+            FunctionParser(plain_func).function_metadata, "file://plain"
+        )
+        plain.extra = {"size": 10}
+        self.assembler.add_resource_registry(template)
+        self.assembler.add_resource_registry(plain)
+
+        templates = self.assembler.build_template_list_result_schema()
+        resources = self.assembler.build_list_result_schema()
+
+        assert templates["resourceTemplates"] == [
+            {
+                "uriTemplate": "file://tpl/{param}",
+                "name": "template_func",
+                "mimeType": "text/plain",
+            }
+        ]
+        assert resources["resources"][0]["uri"] == "file://plain"
+        assert resources["resources"][0]["size"] == 10
 
     def test_process_content_text(self):
         def sample_func():

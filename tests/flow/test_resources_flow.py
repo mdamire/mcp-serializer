@@ -194,7 +194,8 @@ def test_resource_template_list_request():
     assert "resourceTemplates" in response.response_data["result"]
     assert len(response.response_data["result"]["resourceTemplates"]) == 2
     resource_template_urls = [
-        res["uri"] for res in response.response_data["result"]["resourceTemplates"]
+        res["uriTemplate"]
+        for res in response.response_data["result"]["resourceTemplates"]
     ]
     assert r"resource/config/{config_name}" in resource_template_urls
     assert r"resource/settings/{setting_name}/{setting_type}" in resource_template_urls

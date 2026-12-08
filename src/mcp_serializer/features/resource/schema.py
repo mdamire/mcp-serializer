@@ -74,8 +74,17 @@ class ResourceListResultSchema(BaseModel):
     nextCursor: Optional[str] = None
 
 
+class ResourceTemplateDefinitionSchema(BaseModel):
+    uriTemplate: str
+    name: Optional[str] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
+    mimeType: Optional[str] = None
+    annotations: Optional[AnnotationSchema] = None
+
+
 class ResourceTemplateListResultSchema(BaseModel):
-    resourceTemplates: List[ResourceDefinitionSchema]
+    resourceTemplates: List[ResourceTemplateDefinitionSchema]
     nextCursor: Optional[str] = None
 
 

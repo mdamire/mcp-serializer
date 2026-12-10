@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## Merging Registries
+Version: 1.4.0
+Date: 10 Dec, 2026
+
+Updates:
+* **Merge registries**: `merge_registries(*registries, override=False)` combines several registries into a new one, so a serializer can be built with different features depending on a condition, such as the user's role.
+  - Two registries defining the same tool name, prompt name or resource URI raise `FeatureContainer.DuplicateRegistration`. With `override=True` the last one wins.
+  - The original registries are not changed.
+
 ## MCP and JSON-RPC Spec Compliance
 Version: 1.3.0
 Date: 8 Dec, 2026

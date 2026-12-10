@@ -157,3 +157,46 @@ class MCPRegistry:
             return func
 
         return decorator
+
+
+def merge_registries(*registries: MCPRegistry, override: bool = False) -> MCPRegistry:
+    """Combine several registries into a new one, leaving them unchanged.
+
+    The result is a snapshot: anything registered on the originals
+    afterwards is not included.
+
+    Args:
+        registries: The registries to combine.
+        override: What to do when two registries define the same tool
+            name, prompt name or resource URI. False (default) raises
+            FeatureContainer.DuplicateRegistration; True keeps the one
+            from the later registry.
+
+    Example:
+        >>> registries = [common]
+        >>> if user.is_admin:
+        ...     registries.append(admin)
+        >>> registry = merge_registries(*registries)
+    """
+    for registry in registries:
+        if not isinstance(registry, MCPRegistry):
+            raise TypeError(
+                "merge_registries() takes MCPRegistry objects as separate "
+                f"arguments, got {type(registry).__name__}"
+            )
+
+    merged = MCPRegistry()
+    for attribute, container_class in (
+        ("prompt_container", PromptsContainer),
+        ("resource_container", ResourceContainer),
+        ("tools_container", ToolsContainer),
+    ):
+        containers = [
+            getattr(registry, attribute)
+            for registry in registries
+            if getattr(registry, attribute) is not None
+        ]
+        # A feature no registry uses stays None, so it isn't advertised.
+        if containers:
+            setattr(merged, attribute, container_class.merge(containers, override))
+    return merged

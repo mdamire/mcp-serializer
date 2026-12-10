@@ -233,6 +233,48 @@ This creates a prompt with the name "greeting_prompt". The function docstring is
 
 <br>
 
+### 4. Merging Registries
+
+Use `merge_registries` to combine several registries into one. This lets you choose which features to serve, for example depending on the user.
+
+```python
+from mcp_serializer.registry import MCPRegistry, merge_registries
+
+common = MCPRegistry()
+admin = MCPRegistry()
+
+@common.tool()
+def search(query: str) -> str:
+    """Search"""
+    return f"Results for {query}"
+
+@admin.tool()
+def delete_user(user_id: int) -> str:
+    """Delete user"""
+    return f"Deleted {user_id}"
+
+def get_registry(user):
+    registries = [common]
+    if user.is_admin:
+        registries.append(admin)
+    return merge_registries(*registries)
+```
+
+Features from a registry that is left out are not listed and cannot be called.
+
+If two registries define the same tool name, prompt name or resource URI, `FeatureContainer.DuplicateRegistration` is raised. Pass `override=True` to keep the one from the last registry instead:
+
+```python
+registry = merge_registries(common, admin, override=True)
+```
+
+- The result is a new `MCPRegistry`, and the original registries are not changed.
+- The result is a snapshot. Features registered on the originals after merging are not included, so merge after all your features are registered.
+- `add_resource_link(registry=...)` looks up the resource in the registry you pass. Pass the registry where the resource is defined.
+- The result is always a plain `MCPRegistry`. Custom containers from subclasses are not kept.
+
+<br>
+
 ## Initializer
 
 An initializer is needed to return the MCP initialization data. You need to add your features to present at initialization time.

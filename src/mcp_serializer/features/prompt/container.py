@@ -27,8 +27,7 @@ class PromptsContainer(FeatureContainer):
         name = extra.get("name") or function_metadata.name
         self._check_not_registered("prompt", name)
         registry = PromptRegistry(function_metadata, extra)
-        self.schema_assembler.add_registry(registry)
-        self.registrations[name] = registry
+        self._add_entry(name, registry)
         return function_metadata
 
     def add_text_prompt(
@@ -45,8 +44,7 @@ class PromptsContainer(FeatureContainer):
         result.add_text(text=text, mime_type=mime_type)
 
         registry = ResultRegistry(result, name, extra)
-        self.schema_assembler.add_registry(registry)
-        self.registrations[name] = registry
+        self._add_entry(name, registry)
         return registry
 
     def add_file_prompt(
@@ -62,9 +60,12 @@ class PromptsContainer(FeatureContainer):
         result.add_file_message(file=file)
 
         registry = ResultRegistry(result, name, extra)
-        self.schema_assembler.add_registry(registry)
-        self.registrations[name] = registry
+        self._add_entry(name, registry)
         return registry
+
+    def _add_entry(self, key: str, entry):
+        self.schema_assembler.add_registry(entry)
+        self.registrations[key] = entry
 
     def call(self, func_name, **kwargs):
         registry = self._get_registry(self.registrations, func_name)

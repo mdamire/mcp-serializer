@@ -27,11 +27,7 @@ class ResourceContainer(FeatureContainer):
 
     def _check_not_registered(self, kind: str, key: str):
         # Uris are compared without a trailing slash, as when they are read.
-        # HTTP resources are only listed, so they are not in registrations.
-        listed = self.schema_assembler.resource_list
-        existing = {saved_uri.rstrip("/") for saved_uri in self.registrations}
-        existing.update(registry.uri.rstrip("/") for registry in listed)
-        if key.rstrip("/") in existing:
+        if key.rstrip("/") in dict(self._get_entries()):
             raise self.DuplicateRegistration(kind, key)
 
     def _add_http_resource(self, uri: str, extra: dict):
@@ -44,7 +40,7 @@ class ResourceContainer(FeatureContainer):
                 pass
 
         registry = ResultRegistry(None, uri, extra)
-        self.schema_assembler.add_resource_registry(registry)
+        self._add_entry(uri, registry)
         return registry
 
     def add_resource(
@@ -64,8 +60,7 @@ class ResourceContainer(FeatureContainer):
             raise ValueError("result must be a ResourceResult object")
 
         registry = ResultRegistry(result, uri, extra)
-        self.schema_assembler.add_resource_registry(registry)
-        self.registrations[uri] = registry
+        self._add_entry(uri, registry)
         return registry
 
     def register(self, func, uri: str, **extra):
@@ -83,10 +78,22 @@ class ResourceContainer(FeatureContainer):
 
         self._check_not_registered("resource", uri)
         registry = FunctionRegistry(function_metadata, uri, extra)
-        self.schema_assembler.add_resource_registry(registry)
-        self.registrations[uri] = registry
+        self._add_entry(uri, registry)
 
         return function_metadata
+
+    def _get_entries(self):
+        # HTTP resources are only listed, so read the lists rather than
+        # registrations. Uris are compared without a trailing slash.
+        assembler = self.schema_assembler
+        for entry in assembler.resource_list + assembler.resource_template_list:
+            yield entry.uri.rstrip("/"), entry
+
+    def _add_entry(self, key: str, entry):
+        self.schema_assembler.add_resource_registry(entry)
+        # An HTTP resource without content is listed but can't be read.
+        if isinstance(entry, FunctionRegistry) or entry.result is not None:
+            self.registrations[entry.uri] = entry
 
     def _find_exact_match(self, uri: str):
         normalized_uri = uri.rstrip("/")

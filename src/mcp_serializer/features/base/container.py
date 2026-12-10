@@ -53,7 +53,7 @@ class FeatureContainer:
         def __init__(self, kind: str, key: str):
             self.kind = kind
             self.key = key
-            super().__init__(f"{kind.capitalize()} {key!r} is already registered")
+            super().__init__(f"{kind[:1].upper()}{kind[1:]} {key!r} is already registered")
 
     class AsyncFunctionNotSupported(Exception):
         def __init__(self, func_name: str):
@@ -64,8 +64,36 @@ class FeatureContainer:
             )
 
     def _check_not_registered(self, kind: str, key: str):
-        if key in self.registrations:
+        if key in dict(self._get_entries()):
             raise self.DuplicateRegistration(kind, key)
+
+    @classmethod
+    def merge(cls, containers, override: bool = False):
+        """Build a new container holding the entries of all the given ones.
+
+        Two different entries with the same key raise DuplicateRegistration,
+        or the later one wins if override is True. The same entry reached
+        twice, such as through a shared registry, is not a conflict.
+        """
+        merged = {}
+        for container in containers:
+            for key, entry in container._get_entries():
+                if not override and merged.get(key, entry) is not entry:
+                    raise cls.DuplicateRegistration(cls.__name__, key)
+                merged[key] = entry
+
+        result = cls()
+        for key, entry in merged.items():
+            result._add_entry(key, entry)
+        return result
+
+    def _get_entries(self):
+        """Return (key, entry) pairs for everything in this container."""
+        return self.registrations.items()
+
+    def _add_entry(self, key: str, entry):
+        """Store an entry so that it is listed and can be called or read."""
+        raise NotImplementedError("_add_entry")
 
     def _get_function_metadata(self, func):
         # Calls are synchronous: an async function would return a coroutine
